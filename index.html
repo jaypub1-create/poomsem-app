@@ -1,0 +1,1644 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>품셈 자동 생성 시스템</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="품셈생성"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="theme-color" content="#6366f1"/>
+<meta name="description" content="표준품셈 자동 생성 시스템 - 94건 데이터 기반"/>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect rx='20' width='100' height='100' fill='%236366f1'/><text x='50' y='68' font-size='50' text-anchor='middle' fill='white'>⚙</text></svg>"/>
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect rx='36' width='180' height='180' fill='%236366f1'/><text x='90' y='120' font-size='90' text-anchor='middle' fill='white'>⚙</text></svg>"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Noto+Sans+KR:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#f3f5f9;--bg2:#e9ecf2;--card:rgba(255,255,255,.95);--card-hover:#fff;
+  --surface:rgba(99,102,241,.03);--surface2:rgba(99,102,241,.06);
+  --border:rgba(15,23,42,.07);--border-active:rgba(99,102,241,.35);
+  --text:#1e293b;--text2:#475569;--muted:#94a3b8;
+  --accent:#6366f1;--accent2:#4f46e5;--accent-g:rgba(99,102,241,.15);
+  --green:#059669;--green2:#10b981;--green-g:rgba(5,150,105,.1);
+  --orange:#d97706;--red:#dc2626;--cyan:#0891b2;--purple:#7c3aed;
+  --radius:16px;--radius-sm:10px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter','Noto Sans KR',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;
+  background:radial-gradient(ellipse at 20% 10%,rgba(99,102,241,.05) 0%,transparent 55%),
+             radial-gradient(ellipse at 80% 90%,rgba(6,182,212,.04) 0%,transparent 55%);
+  z-index:0;pointer-events:none}
+
+/* Layout */
+.layout{position:relative;z-index:1;display:flex;min-height:100vh}
+.main{flex:1;padding:20px 24px 40px;max-width:900px;margin:0 auto;transition:all .3s}
+.main.with-panel{max-width:none;margin:0;padding-right:380px}
+
+/* AI Panel */
+.ai-panel{
+  position:fixed;right:0;top:0;width:360px;height:100vh;
+  background:var(--card);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;z-index:10;
+  transform:translateX(100%);transition:transform .35s cubic-bezier(.4,0,.2,1);
+  box-shadow:-4px 0 24px rgba(0,0,0,.04);
+}
+.ai-panel.open{transform:translateX(0)}
+.ai-header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,rgba(99,102,241,.04),rgba(6,182,212,.03))}
+.ai-messages{flex:1;overflow-y:auto;padding:16px}
+.ai-input-area{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px}
+.ai-msg{padding:10px 14px;border-radius:12px;margin-bottom:10px;font-size:13px;line-height:1.6;max-width:90%}
+.ai-msg.bot{background:var(--surface2);color:var(--text);border-bottom-left-radius:4px}
+.ai-msg.user{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;margin-left:auto;border-bottom-right-radius:4px}
+.ai-toggle{
+  position:fixed;right:20px;bottom:24px;width:52px;height:52px;border-radius:16px;border:none;cursor:pointer;z-index:11;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-size:22px;
+  box-shadow:0 4px 20px var(--accent-g);transition:all .25s;display:flex;align-items:center;justify-content:center;
+}
+.ai-toggle:hover{transform:scale(1.08);box-shadow:0 8px 28px rgba(99,102,241,.25)}
+.ai-toggle.active{background:var(--bg2);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+
+/* Cards */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:28px;box-shadow:0 2px 12px rgba(0,0,0,.03);transition:all .3s}
+.card:hover{box-shadow:0 4px 20px rgba(99,102,241,.06);border-color:rgba(99,102,241,.12)}
+
+/* Animations */
+.fade-in{animation:fadeIn .4s ease}.slide-up{animation:slideUp .5s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes slideUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+.pulse{animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+
+/* Inputs */
+.field{width:100%;padding:11px 14px;background:#fff;border:1.5px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-size:14px;font-family:inherit;outline:none;transition:all .2s}
+.field:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-g)}
+.field::placeholder{color:var(--muted)}
+select.field{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%2394a3b8' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+label{display:block;font-size:11px;font-weight:700;color:var(--text2);margin-bottom:5px;text-transform:uppercase;letter-spacing:.6px}
+
+/* Editable field */
+.editable{position:relative;cursor:pointer}
+.editable:hover{background:rgba(99,102,241,.04);border-radius:6px}
+.editable .edit-icon{display:none;position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--accent)}
+.editable:hover .edit-icon{display:block}
+
+/* Buttons */
+.btn{padding:10px 20px;border-radius:var(--radius-sm);font-weight:600;font-size:13px;cursor:pointer;border:none;transition:all .2s;font-family:inherit;display:inline-flex;align-items:center;gap:6px}
+.btn-p{background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff;box-shadow:0 3px 12px var(--accent-g)}
+.btn-p:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(99,102,241,.22)}
+.btn-p:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+.btn-g{background:#fff;color:var(--text2);border:1.5px solid var(--border)}
+.btn-g:hover{border-color:rgba(99,102,241,.2);background:var(--surface)}
+.btn-green{background:linear-gradient(135deg,#059669,#10b981);color:#fff;box-shadow:0 3px 12px var(--green-g)}
+.btn-green:hover{transform:translateY(-1px)}
+.btn-cyan{background:linear-gradient(135deg,#0891b2,#06b6d4);color:#fff}
+.btn-cyan:hover{transform:translateY(-1px)}
+
+/* Tables */
+.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;border-radius:var(--radius-sm);overflow:hidden;border:1px solid var(--border)}
+.tbl th{background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff;font-weight:600;padding:11px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.3px;text-align:center}
+.tbl td{padding:9px 12px;border-bottom:1px solid rgba(0,0,0,.04);text-align:center;transition:background .15s}
+.tbl tbody tr:hover td{background:rgba(99,102,241,.03)}
+.tbl .r{text-align:right}.tbl .l{text-align:left}
+.tbl .hl td{background:rgba(99,102,241,.05)}
+.tbl .tot td{background:rgba(5,150,105,.06);font-weight:700}
+.tbl .grand td{background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff;font-weight:700}
+.mono{font-family:'SF Mono','Fira Code',monospace;font-size:12px}
+
+/* Tabs */
+.tabs{display:flex;gap:2px;margin-bottom:20px;background:var(--surface);border-radius:12px;padding:3px;border:1px solid var(--border)}
+.tab{flex:1;padding:9px 14px;font-size:12px;font-weight:600;border:none;cursor:pointer;border-radius:9px;background:transparent;color:var(--muted);transition:all .2s;font-family:inherit}
+.tab.on{background:var(--accent);color:#fff;box-shadow:0 2px 8px var(--accent-g)}
+.tab:not(.on):hover{color:var(--text2);background:rgba(99,102,241,.04)}
+
+/* Tags */
+.tag{display:inline-flex;align-items:center;gap:3px;padding:3px 9px;border-radius:7px;font-size:10px;font-weight:700;letter-spacing:.2px}
+.tag-a{background:rgba(99,102,241,.08);color:#4f46e5}
+.tag-g{background:rgba(5,150,105,.08);color:#047857}
+.tag-o{background:rgba(217,119,6,.08);color:#b45309}
+.tag-r{background:rgba(220,38,38,.08);color:#b91c1c}
+.tag-c{background:rgba(8,145,178,.08);color:#0e7490}
+.tag-p{background:rgba(124,58,237,.08);color:#6d28d9}
+
+/* Stats */
+.stat{background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:16px;text-align:center;position:relative;overflow:hidden;transition:all .25s}
+.stat::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;border-radius:3px 3px 0 0;opacity:0;transition:opacity .3s}
+.stat:hover{transform:translateY(-2px);box-shadow:0 4px 16px rgba(0,0,0,.05);border-color:rgba(99,102,241,.15)}
+.stat:hover::before{opacity:1}
+
+/* Download cards */
+.dl{background:#fff;border:2px solid var(--border);border-radius:16px;padding:24px;text-align:center;cursor:pointer;transition:all .3s;position:relative;overflow:hidden}
+.dl:hover{border-color:var(--accent);transform:translateY(-3px);box-shadow:0 8px 30px rgba(99,102,241,.08)}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:rgba(0,0,0,.1);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:rgba(0,0,0,.18)}
+
+@keyframes pulse{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
+
+/* ======= RESPONSIVE / MOBILE ======= */
+@media(max-width:768px){
+  .main{padding:12px 10px 80px!important;max-width:100%!important}
+  .main.with-panel{padding-right:10px!important}
+  .card{padding:16px!important;border-radius:12px!important}
+
+  /* AI Panel → full screen overlay on mobile */
+  .ai-panel{width:100%!important;border-left:none!important;border-radius:0!important}
+  .ai-toggle{right:12px!important;bottom:16px!important;width:48px!important;height:48px!important;border-radius:14px!important}
+
+  /* Header */
+  h1{font-size:18px!important}
+  h2{font-size:16px!important}
+
+  /* Stats grid */
+  .stat{padding:10px 8px!important}
+  .stat div:last-child{font-size:15px!important}
+
+  /* Tables */
+  .tbl{font-size:11px!important}
+  .tbl th{padding:8px 6px!important;font-size:10px!important}
+  .tbl td{padding:7px 6px!important}
+
+  /* Tabs → scrollable */
+  .tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}
+  .tab{flex:none!important;padding:8px 12px!important;font-size:11px!important;white-space:nowrap}
+
+  /* Tags smaller */
+  .tag{font-size:9px!important;padding:2px 6px!important}
+
+  /* Form fields */
+  .field{padding:10px 12px!important;font-size:13px!important}
+  label{font-size:10px!important}
+
+  /* Buttons */
+  .btn{padding:10px 16px!important;font-size:12px!important}
+  .btn-p{padding:12px 20px!important}
+
+  /* Step bar compact */
+  .stepbar-label{display:none!important}
+
+  /* Grid adjustments */
+  [style*="gridTemplateColumns:repeat(4"]{grid-template-columns:repeat(2,1fr)!important}
+  [style*="gridTemplateColumns:repeat(auto-fill"]{grid-template-columns:1fr!important}
+  [style*="gridTemplateColumns:1fr 1fr"]{grid-template-columns:1fr!important}
+
+  /* QuickMode examples */
+  .quick-example{font-size:10px!important;padding:4px 8px!important}
+
+  /* Download cards */
+  .dl{padding:16px!important}
+}
+
+@media(max-width:480px){
+  .main{padding:8px 6px 80px!important}
+  .card{padding:12px!important}
+  h1{font-size:16px!important}
+  .tbl{font-size:10px!important}
+  .tbl th,.tbl td{padding:5px 4px!important}
+  .stat div:last-child{font-size:13px!important}
+  .ai-msg{font-size:12px!important;padding:8px 10px!important}
+}
+
+/* Table horizontal scroll wrapper */
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}
+
+/* Safe area for notched phones */
+@supports(padding:max(0px)){
+  .ai-input-area{padding-bottom:max(12px,env(safe-area-inset-bottom))!important}
+  .ai-toggle{bottom:max(16px,calc(env(safe-area-inset-bottom) + 8px))!important}
+}
+
+/* Standalone mode (added to homescreen) */
+@media(display-mode:standalone){
+  body{padding-top:env(safe-area-inset-top)}
+  .ai-panel{padding-top:env(safe-area-inset-top)}
+}
+
+/* Touch feedback */
+@media(hover:none){
+  .btn:active{transform:scale(.97)!important;opacity:.9}
+  .card:hover{box-shadow:0 2px 12px rgba(0,0,0,.03)!important;border-color:var(--border)!important}
+  .stat:hover{transform:none!important}
+  .dl:hover{transform:none!important}
+}
+
+/* Print styles */
+@media print{
+  .ai-panel,.ai-toggle,.btn,.tabs{display:none!important}
+  .main{max-width:100%!important;padding:0!important}
+  .card{box-shadow:none!important;border:1px solid #ddd!important;break-inside:avoid}
+  .tbl{font-size:10px}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useMemo,useCallback,useRef,useEffect} = React;
+
+// ======= 실제 분석 데이터 (15개 클러스터) =======
+const CLUSTERS=[
+  {id:"A",name:"종합설계형 · 멱함수",axis1:"종합설계",axis2:"멱함수",count:14,alphaRange:"0.4~0.6",alphaDefault:.55,taskCat:"T1_설계",gradeCat:"4등급",corrections:["사업/처리특성","시설규모","건물용도"]},
+  {id:"B",name:"종합설계형 · 업무별산정",axis1:"종합설계",axis2:"업무별",count:2,alphaRange:"업무별",alphaDefault:.5,taskCat:"T1_설계",gradeCat:"4등급",corrections:["시설규모"]},
+  {id:"D",name:"전문설계형 · 멱함수",axis1:"전문설계",axis2:"멱함수",count:5,alphaRange:"0.2~0.8",alphaDefault:.5,taskCat:"T2_전문설계",gradeCat:"4등급",corrections:["분야고유","시설규모"]},
+  {id:"E",name:"전문설계형 · 업무별산정",axis1:"전문설계",axis2:"업무별",count:2,alphaRange:"업무별",alphaDefault:.5,taskCat:"T2_전문설계",gradeCat:"4등급",corrections:["분야고유","시설규모"]},
+  {id:"F",name:"전문설계형 · 미확인",axis1:"전문설계",axis2:"미확인",count:2,alphaRange:"미확인",alphaDefault:.5,taskCat:"T2_전문설계",gradeCat:"4등급",corrections:["건물용도","난이도"]},
+  {id:"G",name:"계획관리형 · 멱함수",axis1:"계획관리",axis2:"멱함수",count:6,alphaRange:"0.4~0.5",alphaDefault:.45,taskCat:"T3_계획관리",gradeCat:"4등급",corrections:["사업/처리특성","분야고유","시설규모"]},
+  {id:"H",name:"계획관리형 · 업무별산정",axis1:"계획관리",axis2:"업무별",count:3,alphaRange:"업무별",alphaDefault:.5,taskCat:"T3_계획관리",gradeCat:"4등급",corrections:["시설규모","난이도"]},
+  {id:"I",name:"계획관리형 · 미확인",axis1:"계획관리",axis2:"미확인",count:7,alphaRange:"미확인",alphaDefault:.5,taskCat:"T3_계획관리",gradeCat:"4등급",corrections:["시설규모","난이도","지역/지형"]},
+  {id:"J",name:"조사진단형 · 멱함수",axis1:"조사진단",axis2:"멱함수",count:29,alphaRange:"0.3~0.9",alphaDefault:.5,taskCat:"T4_조사진단",gradeCat:"혼합",corrections:["분야고유","사업/처리특성","건물용도","시설규모"]},
+  {id:"K",name:"조사진단형 · 업무별산정",axis1:"조사진단",axis2:"업무별",count:9,alphaRange:"업무별",alphaDefault:.5,taskCat:"T4_조사진단",gradeCat:"4등급",corrections:["시설규모","분야고유"]},
+  {id:"L",name:"조사진단형 · 선형/기타",axis1:"조사진단",axis2:"선형",count:1,alphaRange:"선형",alphaDefault:1.0,taskCat:"T4_조사진단",gradeCat:"특수",corrections:["분야고유"]},
+  {id:"M",name:"조사진단형 · 미확인",axis1:"조사진단",axis2:"미확인",count:6,alphaRange:"미확인",alphaDefault:.5,taskCat:"T4_조사진단",gradeCat:"혼합",corrections:["난이도","시설규모"]},
+  {id:"N",name:"유지관리형 · 멱함수",axis1:"유지관리",axis2:"멱함수",count:2,alphaRange:"0.4~0.5",alphaDefault:.45,taskCat:"T5_유지관리",gradeCat:"3등급",corrections:["시설규모","사업/처리특성"]},
+  {id:"O",name:"유지관리형 · 업무별산정",axis1:"유지관리",axis2:"업무별",count:4,alphaRange:"업무별",alphaDefault:.5,taskCat:"T5_유지관리",gradeCat:"4등급",corrections:["시설규모","분야고유"]},
+  {id:"R",name:"감리형 · 미확인",axis1:"감리",axis2:"미확인",count:2,alphaRange:"미확인",alphaDefault:.5,taskCat:"T6_감리",gradeCat:"4등급",corrections:["시설규모","난이도"]},
+];
+const TOTAL_ITEMS=CLUSTERS.reduce((s,c)=>s+c.count,0);
+
+// ======= 94건 품셈 실제 데이터 (검색용) =======
+const POOMSEM_DB=[{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"LNG 복합화력 발전소 설계","y":"2021","t":"신규","u":"MW","tasks":"기본계획,기본설계,실시설계","grades":"특급/고급/중급/초급","alpha":"(P/500)^0.6","corr":"발전방식,기수"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"기계설비 설계","y":"2021","t":"신규","u":"㎡(연면적)","tasks":"기본계획,기본설계,실시설계","grades":"특급/고급/중급/초급","alpha":"(A/10000)^α","corr":"건물용도,설비방식"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"물 재이용 관리계획","y":"2021","t":"신규","u":"m³/일","tasks":"기초조사,현황분석,기본계획,재이용계획,시설계획,사업계획,경제성분석","grades":"특급/고급/중급/초급","alpha":"(Q/10000)^α","corr":"재이용유형,지역특성"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"하수도설계","y":"2021","t":"개정","u":"m³/일","tasks":"기본조사,기본계획,기본·실시설계","grades":"특급/고급/중급/초급","alpha":"(Q/50000)^α","corr":"처리방식,시설규모"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"하천 설계","y":"2021","t":"신규","u":"km","tasks":"기본조사,기본계획,기본·실시설계","grades":"특급/고급/중급/초급","alpha":"(L/10)^α","corr":"하천등급,사업종류"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"공공폐기물처리시설","y":"2022","t":"신규","u":"ton/일","tasks":"기본계획,기본설계,실시설계","grades":"특급/고급/중급/초급","alpha":"(C/100)^α","corr":"처리방식,시설규모"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"공공폐수처리시설","y":"2022","t":"신규","u":"m³/일","tasks":"기초조사,기본계획,기본·실시설계","grades":"특급/고급/중급/초급","alpha":"(Q/2000)^α","corr":"처리방식,시설규모"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"단지설계","y":"2022","t":"신규","u":"㎡(단지면적)","tasks":"기본구상,기본계획,기본·실시설계","grades":"특급/고급/중급/초급","alpha":"(A/100000)^α","corr":"단지유형,규모"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"자연환경복원","y":"2022","t":"신규","u":"㎡(복원면적)","tasks":"기초조사,기본계획,기본·실시설계","grades":"특급/고급/중급/초급","alpha":"(A/10000)^α","corr":"복원유형,생태특성"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"전기설비 엔지니어링","y":"2022","t":"신규","u":"㎡(연면적)","tasks":"기본계획,기본설계,실시설계","grades":"특급/고급/중급/초급","alpha":"(A/10000)^α","corr":"건물용도,전기방식"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"공공폐기물처리시설","y":"2023","t":"개정","u":"ton/일","tasks":"기본계획,기본설계,실시설계","grades":"특급/고급/중급/초급","alpha":"(C/100)^α","corr":"처리방식,시설규모"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"자연환경복원","y":"2023","t":"개정","u":"㎡(복원면적)","tasks":"기초조사,기본계획,기본·실시설계","grades":"특급/고급/중급/초급","alpha":"(A/10000)^α","corr":"복원유형,생태특성"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"산지관리","y":"2024","t":"신규","u":"㎡(산지면적)","tasks":"산지조사,관리계획,복구설계","grades":"특급/고급/중급/초급","alpha":"(A/기준)^α","corr":"산지등급,사업종류"},{"c":"A","cn":"종합설계형 - 멱함수 규모산정","n":"소각시설 설계","y":"2025","t":"신규","u":"식","tasks":"기본계획,처리방식검토,시설설계","grades":"특급/고급/중급/초급","alpha":"(C/100)^0.4","corr":"시설규모,처리방식"},{"c":"B","cn":"종합설계형 - 업무별 개별산정","n":"어촌·어항개발","y":"2021","t":"신규","u":"식","tasks":"기본조사,기본계획,기본·실시설계","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"어항종류,시설규모"},{"c":"B","cn":"종합설계형 - 업무별 개별산정","n":"조경설계","y":"2023","t":"개정","u":"식","tasks":"기본구상,기본설계,실시설계","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"조경유형,대상규모"},{"c":"F","cn":"전문설계형 - 산정방식 미확인","n":"소방성능위주설계","y":"2025","t":"신규","u":"식","tasks":"현황조사,성능기준검토,소방성능설계","grades":"미확인","alpha":"미확인","corr":"건축물층수,건축물용도"},{"c":"F","cn":"전문설계형 - 산정방식 미확인","n":"시험발파 설계·발파영향 계측","y":"2025","t":"신규","u":"km","tasks":"발파설계,시험발파,영향계측","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"암질등급,발파위험도"},{"c":"D","cn":"전문설계형 - 멱함수 규모산정","n":"스마트 유지관리 계측","y":"2021","t":"신규","u":"개소","tasks":"계획,설계,설치,유지관리","grades":"특급/고급/중급/초급","alpha":"(N/10)^α","corr":"계측종류,시설규모"},{"c":"D","cn":"전문설계형 - 멱함수 규모산정","n":"토양오염정화 설계","y":"2021","t":"신규","u":"㎡(오염면적)","tasks":"기초조사,정화공법선정,기본·실시설계","grades":"특급/고급/중급/초급","alpha":"(A/1000)^α","corr":"오염물질,정화공법"},{"c":"D","cn":"전문설계형 - 멱함수 규모산정","n":"선박 설계","y":"2022","t":"신규","u":"G/T","tasks":"기본설계,상세설계","grades":"특급/고급/중급/초급","alpha":"(G/3000)^α","corr":"선종,추진체계"},{"c":"D","cn":"전문설계형 - 멱함수 규모산정","n":"해양침적물 조사 및 설계","y":"2022","t":"신규","u":"㎡(조사면적)","tasks":"기초조사,현장조사,설계","grades":"특급/고급/중급/초급","alpha":"(A/10000)^α","corr":"침적물종류,해역특성"},{"c":"D","cn":"전문설계형 - 멱함수 규모산정","n":"완충저류시설","y":"2024","t":"신규","u":"식","tasks":"설치운영계획,타당성조사,기본·실시설계","grades":"특급/고급/중급/초급","alpha":"(N₁)^0.8,(A/100000)^0.2","corr":"설치위치,운영기간,환경제약"},{"c":"E","cn":"전문설계형 - 업무별 개별산정","n":"정보통신공사 설계(조사 및 분석)","y":"2021","t":"개정","u":"식","tasks":"자료수집,현장조사,분석,설계","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"공사종류,조사범위"},{"c":"E","cn":"전문설계형 - 업무별 개별산정","n":"방음시설 설계","y":"2023","t":"신규","u":"식","tasks":"조사,계획,설계,기술협의,성과품작성","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"소음원유형,시설규모"},{"c":"I","cn":"계획관리형 - 산정방식 미확인","n":"국가·지방하천 관리실행계획","y":"2025","t":"신규","u":"식","tasks":"기본자료조사,관리계획수립,관리방안도출","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"하천규모,관리특성"},{"c":"I","cn":"계획관리형 - 산정방식 미확인","n":"국토계획","y":"2025","t":"개정","u":"식","tasks":"기본계획,부문별검토,추진방안","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"계획지역규모,계획난이도"},{"c":"I","cn":"계획관리형 - 산정방식 미확인","n":"기후변화영향평가","y":"2025","t":"신규","u":"식","tasks":"기본계획,영향인자선정,영향평가","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"분리발주,계획복잡도"},{"c":"I","cn":"계획관리형 - 산정방식 미확인","n":"농촌공간 재구조화 및 재생","y":"2025","t":"신규","u":"식","tasks":"현황분석,재구조화방안,재생계획","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"사업지역규모,사업난이도"},{"c":"I","cn":"계획관리형 - 산정방식 미확인","n":"사설항로표지 유지관리","y":"2025","t":"신규","u":"km","tasks":"해로현황조사,유지관리계획,항로표지관리","grades":"미확인","alpha":"미확인","corr":"해역특성,항로난이도"},{"c":"I","cn":"계획관리형 - 산정방식 미확인","n":"수문조사시설 유지관리","y":"2025","t":"신규","u":"개소","tasks":"시설점검,유지관리계획,자료수집관리","grades":"미확인","alpha":"미확인","corr":"시설규모,조사난이도"},{"c":"I","cn":"계획관리형 - 산정방식 미확인","n":"해양조사","y":"2025","t":"개정","u":"개소","tasks":"기본계획,해양조사,자료처리분석","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"조사규모,조사난이도"},{"c":"G","cn":"계획관리형 - 멱함수 규모산정","n":"상수도관망 관리","y":"2021","t":"신규","u":"km","tasks":"기초자료조사,관망분석,관망관리계획","grades":"특급/고급/중급/초급","alpha":"(L/100)^α","corr":"관망복잡도,노후도"},{"c":"G","cn":"계획관리형 - 멱함수 규모산정","n":"상수도관망 관리","y":"2022","t":"개정","u":"km","tasks":"기초자료조사,관망분석,관망관리계획","grades":"특급/고급/중급/초급","alpha":"(L/100)^α","corr":"관망복잡도,노후도"},{"c":"G","cn":"계획관리형 - 멱함수 규모산정","n":"기계설비 유지관리","y":"2023","t":"신규","u":"㎡(연면적)","tasks":"점검,진단,유지관리계획","grades":"특급/고급/중급/초급","alpha":"(A/10000)^α","corr":"건물용도,설비종류"},{"c":"G","cn":"계획관리형 - 멱함수 규모산정","n":"스마트그린산업단지 기본계획","y":"2024","t":"신규","u":"㎡(단지면적)","tasks":"기초조사,기본계획,추진방안","grades":"특급/고급/중급/초급","alpha":"(A/기준)^α","corr":"단지유형,규모"},{"c":"G","cn":"계획관리형 - 멱함수 규모산정","n":"공공하수처리시설 종합시운전","y":"2025","t":"신규","u":"m³/일","tasks":"기본계획,시운전방안,시운전실시,결과보고","grades":"특급/고급/중급/초급","alpha":"(Q/50000)^0.4","corr":"공종특성,시설규모,운영체계"},{"c":"G","cn":"계획관리형 - 멱함수 규모산정","n":"비점오염저감시설 유지관리","y":"2025","t":"신규","u":"개소","tasks":"시설점검,유지관리계획,수행","grades":"미확인","alpha":"(S/50)^0.5","corr":"사업특성,지역특성"},{"c":"H","cn":"계획관리형 - 업무별 개별산정","n":"지하안전관리계획","y":"2023","t":"신규","u":"식","tasks":"현황조사,위험도평가,관리계획수립","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"시설종류,위험등급"},{"c":"H","cn":"계획관리형 - 업무별 개별산정","n":"물 수요관리 종합·시행계획","y":"2024","t":"신규","u":"식","tasks":"기초조사,수요분석,관리계획수립","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"지자체규모,용수종류"},{"c":"H","cn":"계획관리형 - 업무별 개별산정","n":"상수원 수질관리계획","y":"2024","t":"신규","u":"식","tasks":"기초조사,수질분석,관리계획수립","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"상수원종류,유역규모"},{"c":"M","cn":"조사진단형 - 산정방식 미확인","n":"공사기간 산정","y":"2025","t":"신규","u":"식","tasks":"영향요인분석,공정분석,기간산정","grades":"미확인","alpha":"미확인","corr":"난이도,공사특성"},{"c":"M","cn":"조사진단형 - 산정방식 미확인","n":"광해방지","y":"2025","t":"개정","u":"식","tasks":"조사자료검토,지질·광해현황조사,광해예측평가","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"지형특성,광해등급,광종"},{"c":"M","cn":"조사진단형 - 산정방식 미확인","n":"소규모환경영향평가·사후환경영향조사","y":"2025","t":"신규","u":"식","tasks":"현황조사,영향평가,저감방안","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"지역특성,사업난이도,영향범위"},{"c":"M","cn":"조사진단형 - 산정방식 미확인","n":"연구실 안전점검·정밀안전진단","y":"2025","t":"신규","u":"개소","tasks":"안전점검,현장조사,진단보고","grades":"미확인","alpha":"미확인","corr":"연구실규모,안전위험도"},{"c":"M","cn":"조사진단형 - 산정방식 미확인","n":"철도시설 정밀진단(신호제어)","y":"2025","t":"신규","u":"km","tasks":"진단계획,신호제어진단,성능평가","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"시설규모,진단난이도"},{"c":"M","cn":"조사진단형 - 산정방식 미확인","n":"철도시설 정밀진단(전철전력)","y":"2025","t":"신규","u":"km","tasks":"진단계획,전철전력진단,성능평가","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"시설규모,진단난이도"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"금속방사성폐기물 자체처분","y":"2021","t":"신규","u":"드럼수","tasks":"사전조사,방사능측정,자체처분평가","grades":"고급/중급/초급","alpha":"(N/100)^0.5","corr":"폐기물종류,선원종류"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"수자원 조사·계획","y":"2021","t":"개정","u":"㎢(유역면적)","tasks":"기초조사,수문분석,이수계획,치수계획,수자원계획","grades":"특급/고급/중급/초급","alpha":"(A/500)^α","corr":"유역특성,계획종류"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"시험조정평가(TAB)·커미셔닝(Cx)","y":"2021","t":"개정","u":"㎡(연면적)","tasks":"계획,시험조정,평가보고","grades":"특급/고급/중급/초급","alpha":"(A/10000)^α","corr":"건물용도,설비종류"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"지하수 조사·계획","y":"2021","t":"신규","u":"공(관정수)","tasks":"기초자료조사,현장조사,분석평가","grades":"특급/고급/중급/초급","alpha":"(N/5)^α","corr":"조사종류,지역특성"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"해양조사","y":"2021","t":"개정","u":"식","tasks":"해양물리,해양화학,해양생물,해양지질,기상관측","grades":"특급/고급/중급/초급","alpha":"(N/기준)^α","corr":"조사종류,관측지점수"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"가축분뇨공공처리시설 타당성조사","y":"2022","t":"신규","u":"m³/일","tasks":"기초조사,발생량예측,타당성분석","grades":"특급/고급/중급/초급","alpha":"(Q/100)^α","corr":"시설규모,처리방식"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"광해방지","y":"2022","t":"신규","u":"㎡(대상면적)","tasks":"기초조사,개황조사,상세조사,성과품작성","grades":"특급/고급/중급/초급","alpha":"(A/100000)^α","corr":"광해유형,광종"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"기계설비 착공전확인·사용전검사","y":"2022","t":"신규","u":"㎡(연면적)","tasks":"사전검토,착공전확인,사용전검사","grades":"특급/고급/중급/초급","alpha":"(A/10000)^α","corr":"건물용도,설비종류"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"소방시설 자체점검","y":"2022","t":"신규","u":"㎡(연면적)","tasks":"작동기능점검,종합정밀점검","grades":"특급/고급/중급/초급","alpha":"(A/8000)^α","corr":"건물용도,소방시설종류"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"수질모델링","y":"2022","t":"신규","u":"km(하천연장)","tasks":"모델구축,보정·검증,수질예측","grades":"특급/고급/중급/초급","alpha":"(L/50)^α","corr":"모델종류,하천규모"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"토양오염조사","y":"2022","t":"신규","u":"지점수","tasks":"예비조사,개황조사,상세조사","grades":"특급/고급/중급/초급","alpha":"(N/10)^α","corr":"오염물질,토지이용"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"광해방지","y":"2023","t":"개정","u":"㎡(100,000㎡기준)","tasks":"기초조사,개황조사,상세조사,성과품작성","grades":"특급/고급/중급/초급","alpha":"(A/100000)^α","corr":"광해유형,광종"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"굴뚝자동측정기기 유지관리","y":"2023","t":"신규","u":"식","tasks":"점검계획,현장점검,정도관리","grades":"특급/고급/중급/초급","alpha":"(N/기준)^α","corr":"측정기종류,굴뚝수"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"석면관리","y":"2023","t":"신규","u":"㎡(500㎡기준)","tasks":"사전조사,현장조사,분석평가","grades":"특급/고급/중급/초급","alpha":"(A/500)^α","corr":"건축물유형,석면종류"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"소방시설 자체점검","y":"2023","t":"개정","u":"㎡(8,000㎡기준)","tasks":"작동기능점검,종합정밀점검","grades":"특급/고급/중급/초급","alpha":"(A/8000)^α","corr":"건물용도,소방시설종류"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"해양조사","y":"2023","t":"개정","u":"식","tasks":"해양물리,해양화학,해양생물,해양지질,기상관측","grades":"특급/고급/중급/초급","alpha":"(N/기준)^α","corr":"조사종류,관측지점수"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"환경영향평가 대행(면사업)","y":"2023","t":"신규","u":"㎡(사업면적)","tasks":"현황조사,영향예측,저감방안","grades":"특급/고급/중급/초급","alpha":"(A/기준)^α","corr":"사업종류,환경매체"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"환경영향평가 대행(선사업)","y":"2023","t":"신규","u":"km(노선연장)","tasks":"현황조사,영향예측,저감방안","grades":"특급/고급/중급/초급","alpha":"(L/기준)^α","corr":"사업종류,환경매체"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"보호구역 실태조사","y":"2024","t":"신규","u":"개소(300m)","tasks":"정기·심층·특별실태조사,현장조사,개선안점검","grades":"고급/중급/초급","alpha":"N^0.85","corr":"조사종류,보호구역유형"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"소방안전관리 업무대행","y":"2024","t":"신규","u":"㎡(연면적)","tasks":"예방점검,안전관리,교육훈련","grades":"특급/고급/중급/초급","alpha":"(A/기준)^α","corr":"건물용도,소방등급"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"에너지진단","y":"2024","t":"신규","u":"tce","tasks":"사전조사,현장진단,분석평가","grades":"특급/고급/중급/초급","alpha":"(E/기준)^α","corr":"에너지원유형,시설규모"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"자가측정대행","y":"2024","t":"신규","u":"식","tasks":"대기분야측정(측정항목별)","grades":"고급/중급/초급","alpha":"N₁,N₂(회수기반)","corr":"측정항목,굴뚝규모"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"작업환경측정","y":"2024","t":"신규","u":"인","tasks":"예비조사,측정·분석(AAS,ICP,HPLC,GC)","grades":"특급/고급","alpha":"((H₁+0.1×H₂)/20)^0.5","corr":"사업장규모,보안시설,MSDS"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"지하안전점검 공동조사","y":"2024","t":"개정","u":"식,km,개소","tasks":"자료조사,조사계획,GPR탐사,분석,평가","grades":"특급/고급/중급/초급","alpha":"(L/1.0km)^0.9,(N)^1.0","corr":"시설물현황,공동발생이력"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"지하안전점검 육안조사","y":"2024","t":"개정","u":"식,km,개소","tasks":"자료조사,조사계획,현장조사,평가","grades":"특급/고급/중급/초급","alpha":"(L/1.0km)^0.9,(N)^0.9","corr":"시설물현황,안전점검결과"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"간이공공하수처리시설 설계","y":"2025","t":"신규","u":"식","tasks":"과업착수준비,기초자료조사,현장조사,조사성과검토","grades":"특급/고급/중급/초급","alpha":"(Q/50000)^0.33~0.38","corr":"공사성격,시설위치,처리특성"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"건설(터널) 기계설비","y":"2025","t":"개정","u":"식","tasks":"과업착수준비,현지조사,기초자료조사,성과검토","grades":"특급/고급/중급/초급","alpha":"(L/1000)^0.5","corr":"공사성격,설계단계,통행방식,터널환경"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"터널 환기시설 운영평가","y":"2025","t":"신규","u":"식","tasks":"기본자료조사,운영평가,환기효율평가","grades":"특급/고급/중급/초급","alpha":"(L/1000)^0.45","corr":"통행방식,터널시스템,환기방식"},{"c":"J","cn":"조사진단형 - 멱함수 규모산정","n":"해수욕장 조사평가","y":"2025","t":"신규","u":"개소","tasks":"현황조사,수질·생태평가,보고서","grades":"미확인","alpha":"(A/2000)^0.3","corr":"면적비율,작업량보정"},{"c":"K","cn":"조사진단형 - 업무별 개별산정","n":"수질오염총량관리","y":"2021","t":"신규","u":"식","tasks":"기초조사,오염원현황조사,오염부하량산정,할당계획","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"유역규모,관리단계"},{"c":"K","cn":"조사진단형 - 업무별 개별산정","n":"하수도정비기본계획","y":"2021","t":"개정","u":"식","tasks":"기초조사,하수발생량,관거계획,처리장계획,슬러지처리,투자계획","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"지자체규모,계획종류"},{"c":"K","cn":"조사진단형 - 업무별 개별산정","n":"해상교통안전진단","y":"2022","t":"신규","u":"식","tasks":"현황분석,교통량예측,안전성평가","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"사업규모,해역특성"},{"c":"K","cn":"조사진단형 - 업무별 개별산정","n":"강우시 미처리하수 수량·수질측정","y":"2023","t":"신규","u":"식","tasks":"측정계획,현장측정,분석평가","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"측정지점,측정항목"},{"c":"K","cn":"조사진단형 - 업무별 개별산정","n":"환경영향평가 대행(조사)","y":"2023","t":"신규","u":"식","tasks":"환경현황조사,분석평가","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"조사분야,조사범위"},{"c":"K","cn":"조사진단형 - 업무별 개별산정","n":"생물안전 3등급 시설 유지관리","y":"2024","t":"신규","u":"식","tasks":"시설점검,안전관리,유지보수","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"시설규모,취급병원체"},{"c":"K","cn":"조사진단형 - 업무별 개별산정","n":"수도시설 점검정비","y":"2024","t":"신규","u":"식","tasks":"시설점검,정비계획,정비시행","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"시설종류,규모"},{"c":"K","cn":"조사진단형 - 업무별 개별산정","n":"연안침식 실태조사","y":"2024","t":"신규","u":"지점수","tasks":"자료조사,현장조사,침식분석,영향평가","grades":"특급/고급/중급/초급","alpha":"항목별 상이","corr":"지점수,조사항목별"},{"c":"K","cn":"조사진단형 - 업무별 개별산정","n":"하수도정비기본계획","y":"2024","t":"개정","u":"식","tasks":"기초조사,하수발생량,관거계획,처리장계획","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"지자체규모,계획종류"},{"c":"L","cn":"조사진단형 - 선형/기타 산정","n":"비파괴검사","y":"2024","t":"개정","u":"개(20개기준)","tasks":"방사선·초음파·자기·침투·누설·와전류비파괴검사","grades":"중급/초급/등급외","alpha":"Q/20","corr":"검사품량,대상시설,작업조건"},{"c":"N","cn":"유지관리형 - 멱함수 규모산정","n":"오수처리시설 위탁관리","y":"2021","t":"신규","u":"m³/일","tasks":"운영관리,수질관리,시설관리","grades":"고급/중급/초급","alpha":"(Q/500)^α","corr":"시설규모,처리방식"},{"c":"N","cn":"유지관리형 - 멱함수 규모산정","n":"대기환경측정망 위탁관리","y":"2022","t":"신규","u":"측정소수","tasks":"운영관리,장비관리,자료관리","grades":"고급/중급/초급","alpha":"(N/10)^α","corr":"측정망종류,측정항목"},{"c":"O","cn":"유지관리형 - 업무별 개별산정","n":"소음·진동 엔지니어링","y":"2021","t":"개정","u":"식","tasks":"예측평가,소음지도,저감대책,사후관리,영향평가","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"소음원유형,대상규모"},{"c":"O","cn":"유지관리형 - 업무별 개별산정","n":"방사선관리","y":"2022","t":"신규","u":"식","tasks":"방사선안전관리,피폭관리,방사성폐기물관리","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"시설종류,방사선원"},{"c":"O","cn":"유지관리형 - 업무별 개별산정","n":"소음·진동 엔지니어링","y":"2022","t":"개정","u":"식","tasks":"예측평가,소음지도,저감대책,사후관리","grades":"특급/고급/중급/초급","alpha":"업무별 상이","corr":"소음원유형,대상규모"},{"c":"O","cn":"유지관리형 - 업무별 개별산정","n":"유역하수도정비계획","y":"2024","t":"신규","u":"식","tasks":"기초조사,지표·계획기준,하수도계획,비점원관리","grades":"특급/고급/중급/초급","alpha":"업무별 상이(0.05~5.23)","corr":"기본기술,하수처리,비점원"},{"c":"R","cn":"감리형 - 산정방식 미확인","n":"광해방지공사 감리","y":"2025","t":"신규","u":"식","tasks":"감리계획,공사현황파악,광해방지감리","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"공종난이도,감리규모"},{"c":"R","cn":"감리형 - 산정방식 미확인","n":"선박 건조 감리","y":"2025","t":"신규","u":"식","tasks":"감리계획,조선소조사,건조감리","grades":"특급/고급/중급/초급","alpha":"미확인","corr":"선종,총톤수,추진체계"}];
+
+// ======= 연구방법 데이터 (104건 × 10개 방법) =======
+const RM_NAMES=["발주사례분석", "설문조사", "시뮬레이션", "회귀분석", "현장실사", "투입인원수산정", "대가산정", "업무정의", "환산보정검토", "전문가협의"];
+const RM_DESCS=["기존 발주 용역의 계약금액·투입인력·수행기간 수집·분석", "현업 엔지니어·발주기관에 업무량·비중배분·난이도 의견 수렴", "품셈(안)을 실제 프로젝트에 적용하여 산출 금액 적정성 검증", "투입인원수·대가와 규모변수 간 관계를 통계적으로 분석하여 α 산정", "엔지니어링 현장 방문하여 투입인력·업무프로세스 직접 검증", "기준업무별 필요 인원수(인·일) 산정, 등급별 배분 포함", "품셈 적용 산출 대가를 기존 발주금액·시장가격과 비교 검토", "품셈 기준 업무단계 정의 및 각 단계별 업무 비중(%) 배분", "규모별 환산계수(α)와 조건별 보정계수 산정·검토", "부문위원회·전문가협의회 통한 품셈(안) 검토·보완"];
+const RM_DB=[{"n":"LNG 복합화력 발전소 설계","y":"2021","t":"신규","f":3,"m":[3,5,6,8],"c":"A"},{"n":"금속방사성폐기물 자체처분","y":"2021","t":"신규","f":1,"m":[7],"c":"J"},{"n":"기계설비 표준품셈","y":"2021","t":"신규","f":34,"m":[1,3,5,8,9],"c":"A"},{"n":"물 재이용 관리계획 표준품셈","y":"2021","t":"신규","f":2,"m":[3,6],"c":"A"},{"n":"비점오염저감 표준품셈","y":"2021","t":"신규","f":8,"m":[1],"c":"G"},{"n":"상수도관망관리","y":"2021","t":"신규","f":4,"m":[8],"c":""},{"n":"소음진동엔지니어링","y":"2021","t":"개정","f":8,"m":[0,1,2,4],"c":""},{"n":"수자원 조사계획","y":"2021","t":"개정","f":6,"m":[],"c":""},{"n":"수질오염총량관리","y":"2021","t":"신규","f":5,"m":[0,1,7],"c":"K"},{"n":"스마트 유지관리 계측","y":"2021","t":"신규","f":3,"m":[1,5],"c":"D"},{"n":"시험조정평가(TAB)·커미셔닝(Cx) 표준품셈","y":"2021","t":"개정","f":9,"m":[1,2,4,5,6,7,8,9],"c":"J"},{"n":"어촌어항개발","y":"2021","t":"신규","f":6,"m":[0,2],"c":""},{"n":"오수처리시설위탁관리","y":"2021","t":"신규","f":4,"m":[0,1,2,4],"c":""},{"n":"정보통신공사 설계(조사 및 분석)","y":"2021","t":"개정","f":1,"m":[],"c":"E"},{"n":"지하수 조사계획 표준품셈","y":"2021","t":"신규","f":7,"m":[1,2,9],"c":""},{"n":"토양오염정화 설계","y":"2021","t":"신규","f":4,"m":[0,1,6,7,8,9],"c":"D"},{"n":"하수도설계","y":"2021","t":"개정","f":6,"m":[],"c":"A"},{"n":"하수도정비기본계획 표준품셈","y":"2021","t":"개정","f":5,"m":[0,9],"c":"K"},{"n":"하천","y":"2021","t":"신규","f":2,"m":[],"c":"A"},{"n":"해양조사","y":"2021","t":"개정","f":1,"m":[],"c":"J"},{"n":"가축분뇨처리시설 계획 및 설계","y":"2022","t":"신규","f":2,"m":[5],"c":""},{"n":"공공폐기물처리시설 계획 및 설계","y":"2022","t":"신규","f":3,"m":[0,1,5],"c":"A"},{"n":"공공폐수처리시설 계획 및 설계","y":"2022","t":"신규","f":3,"m":[1,5],"c":"A"},{"n":"광해방지","y":"2022","t":"신규","f":2,"m":[0,6],"c":"J"},{"n":"기계설비 착공전 확인과 사용전 검사","y":"2022","t":"신규","f":2,"m":[2],"c":"A"},{"n":"단지설계","y":"2022","t":"신규","f":2,"m":[5],"c":"A"},{"n":"대기환경측정망 위탁관리","y":"2022","t":"신규","f":2,"m":[],"c":"N"},{"n":"방사선관리","y":"2022","t":"신규","f":2,"m":[],"c":"O"},{"n":"상수도관망 관리","y":"2022","t":"개정","f":2,"m":[],"c":"G"},{"n":"선박 설계","y":"2022","t":"신규","f":3,"m":[0,8],"c":"D"},{"n":"소방시설 자체점검","y":"2022","t":"신규","f":1,"m":[],"c":"J"},{"n":"소음진동엔지니어링","y":"2022","t":"개정","f":3,"m":[1,2,4],"c":""},{"n":"수질모델링","y":"2022","t":"신규","f":1,"m":[],"c":"J"},{"n":"자연환경복원","y":"2022","t":"신규","f":1,"m":[],"c":"A"},{"n":"전기설비엔지니어링","y":"2022","t":"신규","f":3,"m":[0,1,2],"c":""},{"n":"토양오염조사","y":"2022","t":"신규","f":3,"m":[6],"c":"J"},{"n":"해상교통안전진단","y":"2022","t":"신규","f":4,"m":[],"c":"K"},{"n":"해양폐기물 조사 및 실시설계","y":"2022","t":"신규","f":3,"m":[6],"c":""},{"n":"강우 시 미처리 하수의 수량 및 수질측정","y":"2023","t":"신규","f":2,"m":[],"c":""},{"n":"공공폐기물처리시설","y":"2023","t":"개정","f":3,"m":[0,6],"c":"A"},{"n":"광해방지","y":"2023","t":"개정","f":3,"m":[0,5],"c":"J"},{"n":"굴뚝자동측정기기 유지관리","y":"2023","t":"신규","f":4,"m":[0,1],"c":"J"},{"n":"기계설비 유지관리","y":"2023","t":"신규","f":3,"m":[2],"c":"G"},{"n":"농촌공간계획","y":"2023","t":"신규","f":3,"m":[5],"c":""},{"n":"방음시설 설계","y":"2023","t":"신규","f":5,"m":[0,5,6,7,8],"c":"E"},{"n":"석면관리","y":"2023","t":"신규","f":3,"m":[],"c":"J"},{"n":"선박 설계","y":"2023","t":"개정","f":11,"m":[0,7,8],"c":"D"},{"n":"설계의 안전성 검토","y":"2023","t":"신규","f":3,"m":[5,9],"c":""},{"n":"소방시설 자체점검","y":"2023","t":"개정","f":2,"m":[],"c":"J"},{"n":"수도시설기술진단","y":"2023","t":"신규","f":5,"m":[5,7,9],"c":""},{"n":"자연환경복원","y":"2023","t":"신규","f":1,"m":[7],"c":"A"},{"n":"조경설계","y":"2023","t":"개정","f":2,"m":[0,2],"c":"B"},{"n":"지하안전관리계획","y":"2023","t":"신규","f":3,"m":[0,3,5],"c":"H"},{"n":"집단에너지사업","y":"2023","t":"신규","f":3,"m":[1,2,7],"c":""},{"n":"철도시설 정밀진단 및 성능평가(통신분야)","y":"2023","t":"신규","f":4,"m":[5,9],"c":""},{"n":"해양조사","y":"2023","t":"개정","f":2,"m":[4,8],"c":"J"},{"n":"환경영향평가(면사업)","y":"2023","t":"신규","f":1,"m":[],"c":""},{"n":"환경영향평가(선사업)","y":"2023","t":"신규","f":1,"m":[],"c":""},{"n":"환경영향평가(조사)","y":"2023","t":"신규","f":1,"m":[],"c":""},{"n":"물 수요관리 기본 및 시행계획","y":"2024","t":"신규","f":3,"m":[0,2,3],"c":""},{"n":"보호구역 실태조사","y":"2024","t":"신규","f":2,"m":[0,5],"c":"J"},{"n":"비파괴검사","y":"2024","t":"개정","f":6,"m":[1,2,5,8],"c":"L"},{"n":"산지관리","y":"2024","t":"신규","f":2,"m":[0,5],"c":"A"},{"n":"상수원 수질관리 계획","y":"2024","t":"신규","f":2,"m":[5],"c":""},{"n":"생물안전 3등급 연구시설 유지관리","y":"2024","t":"신규","f":3,"m":[1,5,7,9],"c":""},{"n":"소방안전관리 업무대행","y":"2024","t":"신규","f":1,"m":[],"c":"J"},{"n":"수도시설 점검정비","y":"2024","t":"신규","f":6,"m":[3,6],"c":"K"},{"n":"스마트그린산업단지 기본계획","y":"2024","t":"신규","f":4,"m":[1,2],"c":"G"},{"n":"에너지진단","y":"2024","t":"신규","f":1,"m":[1,2],"c":"J"},{"n":"연안침식 실태조사","y":"2024","t":"신규","f":1,"m":[2],"c":"K"},{"n":"완충저류시설","y":"2024","t":"신규","f":2,"m":[0],"c":"D"},{"n":"유역하수도정비계획","y":"2024","t":"신규","f":1,"m":[5,6],"c":"O"},{"n":"자가측정대행","y":"2024","t":"신규","f":2,"m":[2],"c":"J"},{"n":"작업환경측정","y":"2024","t":"신규","f":5,"m":[1,5],"c":"J"},{"n":"정보통신공사 감리","y":"2024","t":"신규","f":12,"m":[0],"c":""},{"n":"지하안전점검 공동조사","y":"2024","t":"개정","f":2,"m":[0],"c":"J"},{"n":"지하안전점검 육안조사","y":"2024","t":"개정","f":2,"m":[0],"c":"J"},{"n":"하수도정비기본계획","y":"2024","t":"신규","f":1,"m":[],"c":"K"},{"n":"환경영향평가 대행","y":"2024","t":"신규","f":12,"m":[],"c":"J"},{"n":"간이공공하수처리시설 설계","y":"2025","t":"신규","f":1,"m":[],"c":"J"},{"n":"건설(터널) 기계설비","y":"2025","t":"개정","f":13,"m":[1,2,8],"c":"J"},{"n":"공공하수처리시설 종합시운전","y":"2025","t":"신규","f":4,"m":[0,4,7],"c":"G"},{"n":"공사기간산정","y":"2025","t":"신규","f":2,"m":[1,5,9],"c":""},{"n":"광해방지","y":"2025","t":"개정","f":3,"m":[0],"c":"J"},{"n":"광해방지공사 감리","y":"2025","t":"신규","f":6,"m":[0,2,6,7,8],"c":"R"},{"n":"국가지방하천 관리실행계획","y":"2025","t":"신규","f":2,"m":[1,5,7],"c":"A"},{"n":"국토계획","y":"2025","t":"개정","f":1,"m":[2],"c":"I"},{"n":"기후변화영향평가","y":"2025","t":"신규","f":5,"m":[2,8],"c":"I"},{"n":"농촌공간 재구조화 및 재생 기본 및 시행계획","y":"2025","t":"신규","f":7,"m":[0,1,3,5,8],"c":"I"},{"n":"비점오염저감시설 유지관리","y":"2025","t":"신규","f":1,"m":[2],"c":"G"},{"n":"사설항로표지 유지관리","y":"2025","t":"신규","f":4,"m":[],"c":"I"},{"n":"선박 건조 감리","y":"2025","t":"신규","f":3,"m":[0,7],"c":"R"},{"n":"소각시설 설계","y":"2025","t":"신규","f":2,"m":[0],"c":"A"},{"n":"소규모환경영향평가 등","y":"2025","t":"신규","f":5,"m":[],"c":""},{"n":"소방성능위주설계","y":"2025","t":"신규","f":1,"m":[2],"c":"F"},{"n":"수문조사시설 유지관리","y":"2025","t":"신규","f":50,"m":[5,7],"c":"I"},{"n":"수소충전소 점검정비","y":"2025","t":"신규","f":2,"m":[],"c":""},{"n":"시험발파 설계 및 계측(터널)","y":"2025","t":"신규","f":1,"m":[2],"c":""},{"n":"연구실 정밀안전진단","y":"2025","t":"신규","f":1,"m":[2],"c":""},{"n":"철도시설 정밀진단 및 성능평가(신호제어분야)","y":"2025","t":"신규","f":2,"m":[],"c":""},{"n":"철도시설 정밀진단 및 성능평가(전철전력분야)","y":"2025","t":"신규","f":3,"m":[5],"c":""},{"n":"터널 환기시설 운영평가","y":"2025","t":"신규","f":10,"m":[1,2,8],"c":"J"},{"n":"해수욕장 조사평가","y":"2025","t":"신규","f":4,"m":[3],"c":"J"},{"n":"해양조사","y":"2025","t":"개정","f":1,"m":[],"c":"J"}];
+
+// 연구방법 추천 엔진
+function recommendMethods(clusterId, workType) {
+  // 동일 클러스터의 품셈들이 사용한 연구방법 빈도 분석
+  const clItems = RM_DB.filter(r => r.c === clusterId && r.m.length > 0);
+  const allItems = RM_DB.filter(r => r.m.length > 0);
+  const source = clItems.length >= 3 ? clItems : allItems;
+
+  // 방법별 빈도 카운트
+  const freq = new Array(10).fill(0);
+  source.forEach(r => r.m.forEach(i => freq[i]++));
+
+  // 내림차순 정렬
+  const ranked = freq.map((f, i) => ({ idx: i, name: RM_NAMES[i], desc: RM_DESCS[i], count: f, ratio: +(f / source.length * 100).toFixed(1) }))
+    .filter(x => x.count > 0)
+    .sort((a, b) => b.count - a.count);
+
+  // 필수/권장/선택 구분
+  const total = source.length;
+  const result = ranked.map(r => ({
+    ...r,
+    priority: r.ratio >= 25 ? "필수" : r.ratio >= 10 ? "권장" : "선택",
+    priorityColor: r.ratio >= 25 ? "var(--red)" : r.ratio >= 10 ? "var(--orange)" : "var(--muted)"
+  }));
+
+  // 유사 품셈 사례 (같은 클러스터에서 연구방법이 있는 것들)
+  const examples = clItems.slice(0, 5).map(r => ({
+    name: r.n, year: r.y, type: r.t, files: r.f,
+    methods: r.m.map(i => RM_NAMES[i])
+  }));
+
+  // 추천 조합 패턴 (가장 많이 쓰인 조합)
+  const combos = {};
+  source.forEach(r => {
+    if (r.m.length === 0) return;
+    const key = r.m.sort((a,b)=>a-b).map(i => RM_NAMES[i]).join(" + ");
+    if (!combos[key]) combos[key] = { pattern: key, count: 0, methodCount: r.m.length };
+    combos[key].count++;
+  });
+  const topCombos = Object.values(combos).sort((a, b) => b.count - a.count).slice(0, 5);
+
+  return { ranked, examples, topCombos, sourceCount: source.length, clusterBased: clItems.length >= 3 };
+}
+
+const GRADE_SETS={
+  "4등급":[{grade:"특급기술자",ratio:.20,daily:356000},{grade:"고급기술자",ratio:.25,daily:296000},{grade:"중급기술자",ratio:.30,daily:248000},{grade:"초급기술자",ratio:.25,daily:196000}],
+  "3등급":[{grade:"특급기술자",ratio:.25,daily:356000},{grade:"고급기술자",ratio:.35,daily:296000},{grade:"중급기술자",ratio:.40,daily:248000}],
+  "혼합":[{grade:"기술사",ratio:.08,daily:456000},{grade:"특급기술자",ratio:.17,daily:356000},{grade:"고급기술자",ratio:.22,daily:296000},{grade:"중급기술자",ratio:.28,daily:248000},{grade:"초급기술자",ratio:.25,daily:196000}],
+  "특수":[{grade:"기술사",ratio:.08,daily:456000},{grade:"특급기술자",ratio:.15,daily:356000},{grade:"고급기술자",ratio:.20,daily:296000},{grade:"중급기술자",ratio:.25,daily:248000},{grade:"초급기술자",ratio:.32,daily:196000}],
+};
+
+const TASK_SETS={
+  "T1_설계":[{n:"기초조사/현황분석",w:.12},{n:"기본계획",w:.18},{n:"기본설계",w:.25},{n:"실시설계",w:.30},{n:"성과품작성",w:.15}],
+  "T2_전문설계":[{n:"기초조사",w:.15},{n:"기본설계",w:.35},{n:"실시설계",w:.35},{n:"성과품작성",w:.15}],
+  "T3_계획관리":[{n:"기초자료조사",w:.20},{n:"현황분석/진단",w:.25},{n:"부문별계획수립",w:.30},{n:"이행계획/실행방안",w:.25}],
+  "T4_조사진단":[{n:"사전조사/계획수립",w:.15},{n:"현장조사/시료채취",w:.30},{n:"분석/평가",w:.30},{n:"보고서작성",w:.25}],
+  "T5_유지관리":[{n:"계획수립",w:.15},{n:"정기점검/순회",w:.30},{n:"수시점검/보수",w:.30},{n:"성과관리/보고",w:.25}],
+  "T6_감리":[{n:"착수관리",w:.10},{n:"시공관리",w:.35},{n:"품질관리",w:.35},{n:"준공관리",w:.20}],
+};
+
+const CORRECTION_DB={
+  "시설규모":[{l:"소규모",f:.85},{l:"중규모(기준)",f:1.0},{l:"대규모",f:1.15},{l:"초대규모",f:1.3}],
+  "난이도":[{l:"보통",f:1.0},{l:"복잡",f:1.2},{l:"특수",f:1.4}],
+  "사업/처리특성":[{l:"일반(기준)",f:1.0},{l:"특수공법",f:1.15},{l:"신기술",f:1.25}],
+  "건물용도":[{l:"일반건물(기준)",f:1.0},{l:"공공시설",f:1.1},{l:"특수시설",f:1.25}],
+  "분야고유":[{l:"일반(기준)",f:1.0},{l:"전문분야A",f:1.1},{l:"전문분야B",f:1.2}],
+  "지역/지형":[{l:"일반지역(기준)",f:1.0},{l:"도서/산간",f:1.15},{l:"특수지역",f:1.3}],
+};
+
+const SCALES=[{l:"0.5x",r:.5},{l:"1x (기준)",r:1},{l:"1.5x",r:1.5},{l:"2x",r:2},{l:"3x",r:3},{l:"5x",r:5}];
+const FIELDS=["환경","건축/기계설비","에너지","수자원/하천","해양/항만","토목/건설","안전/방재","정보통신","산업단지/도시","감리","기타"];
+const WORK_TYPES=["종합설계","전문설계","계획/관리","조사/진단","유지관리/운영","감리"];
+const UNITS=["면적(m\u00B2,km\u00B2)","길이/연장(m,km)","용량(m\u00B3/일,toe)","개수/식","인구(명)","중량(톤)","기타"];
+
+function matchCluster(wt,u){
+  const m={"종합설계":"종합설계","전문설계":"전문설계","계획/관리":"계획관리","조사/진단":"조사진단","유지관리/운영":"유지관리","감리":"감리"};
+  const a1=m[wt]||"조사진단";
+  const isFixed=u==="개수/식"||u==="기타";
+  const a2=isFixed?"업무별":"멱함수";
+  return CLUSTERS.find(c=>c.axis1===a1&&c.axis2===a2)||CLUSTERS.find(c=>c.axis1===a1)||CLUSTERS[8];
+}
+
+// ======= 계산 엔진 =======
+function generate(input){
+  const cl=matchCluster(input.workType,input.unit);
+  const grades=(GRADE_SETS[cl.gradeCat]||GRADE_SETS["4등급"]).map(g=>({...g}));
+  const tasks=(TASK_SETS[cl.taskCat]||TASK_SETS["T4_조사진단"]).map(t=>({...t}));
+  const corrNames=cl.corrections||["시설규모"];
+  const corrections=corrNames.map(n=>({name:n,values:CORRECTION_DB[n]||CORRECTION_DB["시설규모"]}));
+  const bp=parseFloat(input.bp)||30;
+  const alpha=cl.alphaDefault;
+  const scaleTable=SCALES.map(s=>({...s,factor:+(s.r===1?1:Math.pow(s.r,alpha)).toFixed(3),pd:+(bp*(s.r===1?1:Math.pow(s.r,alpha))).toFixed(1)}));
+  const personTable=tasks.map(t=>{const td=bp*t.w;return{task:t.n,w:t.w,grades:grades.map(g=>({...g,days:+(td*g.ratio).toFixed(2)})),sub:+td.toFixed(2)};});
+  const tp=+personTable.reduce((s,t)=>s+t.sub,0).toFixed(2);
+  const dL=grades.reduce((s,g)=>{const d=personTable.reduce((sum,t)=>sum+(t.grades.find(x=>x.grade===g.grade)?.days||0),0);return s+Math.round(d*g.daily);},0);
+  const dE=Math.round(dL*.1),oh=Math.round(dL*1.1),tf=Math.round((dL+oh)*.2),sub=dL+dE+oh+tf,vat=Math.round(sub*.1),tot=sub+vat;
+  const gd=grades.map(g=>{const d=+personTable.reduce((s,t)=>s+(t.grades.find(x=>x.grade===g.grade)?.days||0),0).toFixed(2);return{grade:g.grade,daily:g.daily,days:d,amt:Math.round(d*g.daily)};});
+  const rm=recommendMethods(cl.id,input.workType);const sm=smartMatch(input.name);return{cl,grades,tasks,corrections,scaleTable,personTable,cost:{dL,dE,oh,tf,sub,vat,tot,gd},tp,alpha,bp,rm,sm};
+}
+
+const fmt=n=>n?.toLocaleString("ko-KR")||"0";
+const fmtD=n=>(+n).toFixed(2);
+
+
+// ======= 스마트 매칭 엔진 (신규 품셈 키워드 교차 참조) =======
+function smartMatch(inputName) {
+  if (!inputName || inputName.length < 2) return null;
+
+  // 키워드 분해 (조사/접속사 제거)
+  const stopwords = ["의","를","을","에","및","와","과","로","은","는","이","가","대","용","형","식","등","수","것"];
+  const tokens = inputName.replace(/[\s·\-_/()（）]+/g, " ").split(" ")
+    .map(t => t.trim()).filter(t => t.length >= 2 && !stopwords.includes(t));
+
+  if (tokens.length === 0) return null;
+
+  // 연관 키워드 사전 (도메인 동의어 확장)
+  const synonyms = {
+    "우주":"항공,위성,발사,궤도", "데이터센터":"전산,IDC,서버,통신,전기설비",
+    "AI":"인공지능,정보통신,스마트,자동화", "수소":"에너지,충전,가스,연료전지",
+    "드론":"무인항공,UAM,비행", "해상":"해양,항만,연안,해수",
+    "태양광":"에너지,발전,신재생", "풍력":"에너지,발전,신재생,터빈",
+    "전기차":"충전,전기,배터리", "스마트시티":"도시,계획,ICT,스마트",
+    "BIM":"설계,3D,모델링,건축", "로봇":"자동화,제조,스마트",
+    "터널":"지하,토목,건설,굴착", "교량":"토목,건설,도로",
+    "철도":"교통,건설,시설", "도로":"토목,건설,교통",
+    "하수":"수자원,처리,환경", "상수":"수자원,정수,환경",
+    "건축":"건물,설계,시설", "환경":"오염,측정,관리",
+    "감리":"시공,품질,관리", "진단":"점검,평가,조사"
+  };
+
+  // 확장 키워드 생성
+  const expanded = new Set(tokens);
+  tokens.forEach(t => {
+    Object.entries(synonyms).forEach(([key, vals]) => {
+      if (t.includes(key) || key.includes(t)) {
+        vals.split(",").forEach(v => expanded.add(v));
+      }
+    });
+  });
+
+  // POOMSEM_DB에서 점수 기반 매칭
+  const scored = POOMSEM_DB.map(p => {
+    let score = 0;
+    const searchFields = (p.n + " " + p.tasks + " " + p.corr + " " + p.cn + " " + p.u).toLowerCase();
+
+    // 원본 키워드 매칭 (높은 점수)
+    tokens.forEach(t => {
+      if (searchFields.includes(t.toLowerCase())) score += 10;
+      // 부분 매칭
+      if (p.n.toLowerCase().includes(t.toLowerCase())) score += 5;
+    });
+
+    // 확장 키워드 매칭 (낮은 점수)
+    expanded.forEach(t => {
+      if (!tokens.includes(t) && searchFields.includes(t.toLowerCase())) score += 3;
+    });
+
+    return { ...p, score, matchedTokens: tokens.filter(t => searchFields.includes(t.toLowerCase())) };
+  }).filter(p => p.score > 0).sort((a, b) => b.score - a.score);
+
+  if (scored.length === 0) return null;
+
+  // 클러스터별 점수 집계 → 최적 클러스터 추천
+  const clusterScores = {};
+  scored.forEach(p => {
+    if (!clusterScores[p.c]) clusterScores[p.c] = { total: 0, count: 0, items: [] };
+    clusterScores[p.c].total += p.score;
+    clusterScores[p.c].count++;
+    clusterScores[p.c].items.push(p);
+  });
+
+  const rankedClusters = Object.entries(clusterScores)
+    .map(([id, d]) => ({
+      id,
+      cluster: CLUSTERS.find(c => c.id === id),
+      avgScore: +(d.total / d.count).toFixed(1),
+      totalScore: d.total,
+      matchCount: d.count,
+      topItems: d.items.slice(0, 3)
+    }))
+    .sort((a, b) => b.totalScore - a.totalScore);
+
+  // α값 범위 추천 (상위 매칭 품셈의 α에서 숫자 추출)
+  const alphaValues = scored.slice(0, 10).map(p => {
+    const m = p.alpha.match(/[\d.]+/g);
+    return m ? m.map(Number).filter(n => n > 0 && n < 2) : [];
+  }).flat();
+
+  const alphaRange = alphaValues.length > 0
+    ? { min: Math.min(...alphaValues).toFixed(2), max: Math.max(...alphaValues).toFixed(2), avg: (alphaValues.reduce((s, v) => s + v, 0) / alphaValues.length).toFixed(2) }
+    : null;
+
+  return {
+    tokens,
+    expanded: [...expanded],
+    topItems: scored.slice(0, 8),
+    rankedClusters: rankedClusters.slice(0, 3),
+    bestCluster: rankedClusters[0],
+    alphaRange,
+    totalMatched: scored.length
+  };
+}
+
+// ======= AI ASSISTANT PANEL (Claude API 연동) =======
+function AIPanel({open,onClose,input,poomsem,onApiKeyChange}){
+  const [msgs,setMsgs]=useState([]);
+  const [q,setQ]=useState("");
+  const [apiKey,setApiKey]=useState("");
+  const [keySet,setKeySet]=useState(false);
+  const [loading,setLoading]=useState(false);
+  const [showSettings,setShowSettings]=useState(false);
+  const endRef=useRef(null);
+  const abortRef=useRef(null);
+
+  useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"})},[msgs]);
+
+  // 시스템 프롬프트 구성 (현재 상태 + 94건 데이터)
+  const buildSystemPrompt=()=>{
+    let ctx="";
+    if(poomsem&&input){
+      ctx=`\n\n[현재 생성 상태]\n`+
+        `- 품셈명: ${input.name}\n`+
+        `- 분야: ${input.field}\n`+
+        `- 업무유형: ${input.workType}\n`+
+        `- 단위: ${input.unit}\n`+
+        `- 기준인원(인·일): ${input.bp}\n`+
+        `- 매칭된 클러스터: ${poomsem.cl.id} (${poomsem.cl.name})\n`+
+        `- 환산지수(α): ${poomsem.alpha}\n`+
+        `- 등급구성: ${poomsem.cl.gradeCat}\n`+
+        `- 보정계수: ${poomsem.corrections.map(c=>c.name).join(", ")}\n`+
+        `- 총 투입인원: ${poomsem.tp}인·일\n`+
+        `- 총 사업비: ${poomsem.cost.tot.toLocaleString()}원`;
+    } else {
+      ctx="\n\n[현재 상태] 아직 품셈이 생성되지 않았습니다.";
+    }
+
+    return `당신은 한국 엔지니어링 표준품셈 전문 AI 연구 어시스턴트입니다.
+
+[역할]
+- 2021~2025년 표준품셈 94건의 실제 데이터를 기반으로 답변합니다
+- 신규/미래 품셈 수요(예: "우주 데이터센터", "수소충전소", "AI 시스템 감리" 등)에 대해서는 키워드를 분해하여 기존 품셈에서 유사한 것들을 교차 참조합니다
+- 교차 참조 시 키워드를 도메인 동의어로 확장합니다 (예: "우주" → 항공·위성, "데이터센터" → 전산·IDC·전기설비)
+- 여러 클러스터에 걸친 품셈들을 종합하여 최적 클러스터, α값 범위, 보정계수 항목을 추천합니다
+- 품셈 생성 과정에서 클러스터 분류 검증, 환산지수(α) 적정성 분석, 보정계수 추천, 유사 사례 비교를 수행합니다
+- 사용자의 질문을 정확히 이해하고, 데이터에 기반한 구체적 답변을 제공합니다
+
+[핵심 개념]
+- 표준품셈 핵심 산식: 투입인원수(인·일) = Σ(기준인원수 × 환산계수 × 보정계수)
+- 실비정액가산방식: 직접인건비 + 직접경비 + 제경비 + 기술료 + 부가가치세
+- 5대 핵심변수: 기준단위, 업무구성, 기술등급배분, 환산지수(α), 보정계수항목
+- 15개 클러스터(A~R)로 94건 품셈이 분류됨
+- 환산지수 α: 규모에 따른 투입인력 비례계수 (멱함수: (규모/기준)^α)
+${ctx}
+
+[94건 품셈 데이터베이스]
+\\n클러스터 A (종합설계형 - 멱함수 규모산정) - 14건:\\n  - LNG 복합화력 발전소 설계 (2021,신규) 단위:MW α:(P/500)^0.6 업무:기본계획,기본설계,실시설계 등급:특급/고급/중급/초급 보정:발전방식,기수\\n  - 기계설비 설계 (2021,신규) 단위:㎡(연면적) α:(A/10000)^α 업무:기본계획,기본설계,실시설계 등급:특급/고급/중급/초급 보정:건물용도,설비방식\\n  - 물 재이용 관리계획 (2021,신규) 단위:m³/일 α:(Q/10000)^α 업무:기초조사,현황분석,기본계획,재이용계획,시설계획,사업계획,경제성분석 등급:특급/고급/중급/초급 보정:재이용유형,지역특성\\n  - 하수도설계 (2021,개정) 단위:m³/일 α:(Q/50000)^α 업무:기본조사,기본계획,기본·실시설계 등급:특급/고급/중급/초급 보정:처리방식,시설규모\\n  - 하천 설계 (2021,신규) 단위:km α:(L/10)^α 업무:기본조사,기본계획,기본·실시설계 등급:특급/고급/중급/초급 보정:하천등급,사업종류\\n  - 공공폐기물처리시설 (2022,신규) 단위:ton/일 α:(C/100)^α 업무:기본계획,기본설계,실시설계 등급:특급/고급/중급/초급 보정:처리방식,시설규모\\n  - 공공폐수처리시설 (2022,신규) 단위:m³/일 α:(Q/2000)^α 업무:기초조사,기본계획,기본·실시설계 등급:특급/고급/중급/초급 보정:처리방식,시설규모\\n  - 단지설계 (2022,신규) 단위:㎡(단지면적) α:(A/100000)^α 업무:기본구상,기본계획,기본·실시설계 등급:특급/고급/중급/초급 보정:단지유형,규모\\n  - 자연환경복원 (2022,신규) 단위:㎡(복원면적) α:(A/10000)^α 업무:기초조사,기본계획,기본·실시설계 등급:특급/고급/중급/초급 보정:복원유형,생태특성\\n  - 전기설비 엔지니어링 (2022,신규) 단위:㎡(연면적) α:(A/10000)^α 업무:기본계획,기본설계,실시설계 등급:특급/고급/중급/초급 보정:건물용도,전기방식\\n  - 공공폐기물처리시설 (2023,개정) 단위:ton/일 α:(C/100)^α 업무:기본계획,기본설계,실시설계 등급:특급/고급/중급/초급 보정:처리방식,시설규모\\n  - 자연환경복원 (2023,개정) 단위:㎡(복원면적) α:(A/10000)^α 업무:기초조사,기본계획,기본·실시설계 등급:특급/고급/중급/초급 보정:복원유형,생태특성\\n  - 산지관리 (2024,신규) 단위:㎡(산지면적) α:(A/기준)^α 업무:산지조사,관리계획,복구설계 등급:특급/고급/중급/초급 보정:산지등급,사업종류\\n  - 소각시설 설계 (2025,신규) 단위:식 α:(C/100)^0.4 업무:기본계획,처리방식검토,시설설계 등급:특급/고급/중급/초급 보정:시설규모,처리방식\\n\\n클러스터 B (종합설계형 - 업무별 개별산정) - 2건:\\n  - 어촌·어항개발 (2021,신규) 단위:식 α:업무별 상이 업무:기본조사,기본계획,기본·실시설계 등급:특급/고급/중급/초급 보정:어항종류,시설규모\\n  - 조경설계 (2023,개정) 단위:식 α:업무별 상이 업무:기본구상,기본설계,실시설계 등급:특급/고급/중급/초급 보정:조경유형,대상규모\\n\\n클러스터 D (전문설계형 - 멱함수 규모산정) - 5건:\\n  - 스마트 유지관리 계측 (2021,신규) 단위:개소 α:(N/10)^α 업무:계획,설계,설치,유지관리 등급:특급/고급/중급/초급 보정:계측종류,시설규모\\n  - 토양오염정화 설계 (2021,신규) 단위:㎡(오염면적) α:(A/1000)^α 업무:기초조사,정화공법선정,기본·실시설계 등급:특급/고급/중급/초급 보정:오염물질,정화공법\\n  - 선박 설계 (2022,신규) 단위:G/T α:(G/3000)^α 업무:기본설계,상세설계 등급:특급/고급/중급/초급 보정:선종,추진체계\\n  - 해양침적물 조사 및 설계 (2022,신규) 단위:㎡(조사면적) α:(A/10000)^α 업무:기초조사,현장조사,설계 등급:특급/고급/중급/초급 보정:침적물종류,해역특성\\n  - 완충저류시설 (2024,신규) 단위:식 α:(N₁)^0.8,(A/100000)^0.2 업무:설치운영계획,타당성조사,기본·실시설계 등급:특급/고급/중급/초급 보정:설치위치,운영기간,환경제약\\n\\n클러스터 E (전문설계형 - 업무별 개별산정) - 2건:\\n  - 정보통신공사 설계(조사 및 분석) (2021,개정) 단위:식 α:업무별 상이 업무:자료수집,현장조사,분석,설계 등급:특급/고급/중급/초급 보정:공사종류,조사범위\\n  - 방음시설 설계 (2023,신규) 단위:식 α:업무별 상이 업무:조사,계획,설계,기술협의,성과품작성 등급:특급/고급/중급/초급 보정:소음원유형,시설규모\\n\\n클러스터 F (전문설계형 - 산정방식 미확인) - 2건:\\n  - 소방성능위주설계 (2025,신규) 단위:식 α:미확인 업무:현황조사,성능기준검토,소방성능설계 등급:미확인 보정:건축물층수,건축물용도\\n  - 시험발파 설계·발파영향 계측 (2025,신규) 단위:km α:미확인 업무:발파설계,시험발파,영향계측 등급:특급/고급/중급/초급 보정:암질등급,발파위험도\\n\\n클러스터 G (계획관리형 - 멱함수 규모산정) - 6건:\\n  - 상수도관망 관리 (2021,신규) 단위:km α:(L/100)^α 업무:기초자료조사,관망분석,관망관리계획 등급:특급/고급/중급/초급 보정:관망복잡도,노후도\\n  - 상수도관망 관리 (2022,개정) 단위:km α:(L/100)^α 업무:기초자료조사,관망분석,관망관리계획 등급:특급/고급/중급/초급 보정:관망복잡도,노후도\\n  - 기계설비 유지관리 (2023,신규) 단위:㎡(연면적) α:(A/10000)^α 업무:점검,진단,유지관리계획 등급:특급/고급/중급/초급 보정:건물용도,설비종류\\n  - 스마트그린산업단지 기본계획 (2024,신규) 단위:㎡(단지면적) α:(A/기준)^α 업무:기초조사,기본계획,추진방안 등급:특급/고급/중급/초급 보정:단지유형,규모\\n  - 공공하수처리시설 종합시운전 (2025,신규) 단위:m³/일 α:(Q/50000)^0.4 업무:기본계획,시운전방안,시운전실시,결과보고 등급:특급/고급/중급/초급 보정:공종특성,시설규모,운영체계\\n  - 비점오염저감시설 유지관리 (2025,신규) 단위:개소 α:(S/50)^0.5 업무:시설점검,유지관리계획,수행 등급:미확인 보정:사업특성,지역특성\\n\\n클러스터 H (계획관리형 - 업무별 개별산정) - 3건:\\n  - 지하안전관리계획 (2023,신규) 단위:식 α:업무별 상이 업무:현황조사,위험도평가,관리계획수립 등급:특급/고급/중급/초급 보정:시설종류,위험등급\\n  - 물 수요관리 종합·시행계획 (2024,신규) 단위:식 α:업무별 상이 업무:기초조사,수요분석,관리계획수립 등급:특급/고급/중급/초급 보정:지자체규모,용수종류\\n  - 상수원 수질관리계획 (2024,신규) 단위:식 α:업무별 상이 업무:기초조사,수질분석,관리계획수립 등급:특급/고급/중급/초급 보정:상수원종류,유역규모\\n\\n클러스터 I (계획관리형 - 산정방식 미확인) - 7건:\\n  - 국가·지방하천 관리실행계획 (2025,신규) 단위:식 α:미확인 업무:기본자료조사,관리계획수립,관리방안도출 등급:특급/고급/중급/초급 보정:하천규모,관리특성\\n  - 국토계획 (2025,개정) 단위:식 α:미확인 업무:기본계획,부문별검토,추진방안 등급:특급/고급/중급/초급 보정:계획지역규모,계획난이도\\n  - 기후변화영향평가 (2025,신규) 단위:식 α:미확인 업무:기본계획,영향인자선정,영향평가 등급:특급/고급/중급/초급 보정:분리발주,계획복잡도\\n  - 농촌공간 재구조화 및 재생 (2025,신규) 단위:식 α:미확인 업무:현황분석,재구조화방안,재생계획 등급:특급/고급/중급/초급 보정:사업지역규모,사업난이도\\n  - 사설항로표지 유지관리 (2025,신규) 단위:km α:미확인 업무:해로현황조사,유지관리계획,항로표지관리 등급:미확인 보정:해역특성,항로난이도\\n  - 수문조사시설 유지관리 (2025,신규) 단위:개소 α:미확인 업무:시설점검,유지관리계획,자료수집관리 등급:미확인 보정:시설규모,조사난이도\\n  - 해양조사 (2025,개정) 단위:개소 α:미확인 업무:기본계획,해양조사,자료처리분석 등급:특급/고급/중급/초급 보정:조사규모,조사난이도\\n\\n클러스터 J (조사진단형 - 멱함수 규모산정) - 29건:\\n  - 금속방사성폐기물 자체처분 (2021,신규) 단위:드럼수 α:(N/100)^0.5 업무:사전조사,방사능측정,자체처분평가 등급:고급/중급/초급 보정:폐기물종류,선원종류\\n  - 수자원 조사·계획 (2021,개정) 단위:㎢(유역면적) α:(A/500)^α 업무:기초조사,수문분석,이수계획,치수계획,수자원계획 등급:특급/고급/중급/초급 보정:유역특성,계획종류\\n  - 시험조정평가(TAB)·커미셔닝(Cx) (2021,개정) 단위:㎡(연면적) α:(A/10000)^α 업무:계획,시험조정,평가보고 등급:특급/고급/중급/초급 보정:건물용도,설비종류\\n  - 지하수 조사·계획 (2021,신규) 단위:공(관정수) α:(N/5)^α 업무:기초자료조사,현장조사,분석평가 등급:특급/고급/중급/초급 보정:조사종류,지역특성\\n  - 해양조사 (2021,개정) 단위:식 α:(N/기준)^α 업무:해양물리,해양화학,해양생물,해양지질,기상관측 등급:특급/고급/중급/초급 보정:조사종류,관측지점수\\n  - 가축분뇨공공처리시설 타당성조사 (2022,신규) 단위:m³/일 α:(Q/100)^α 업무:기초조사,발생량예측,타당성분석 등급:특급/고급/중급/초급 보정:시설규모,처리방식\\n  - 광해방지 (2022,신규) 단위:㎡(대상면적) α:(A/100000)^α 업무:기초조사,개황조사,상세조사,성과품작성 등급:특급/고급/중급/초급 보정:광해유형,광종\\n  - 기계설비 착공전확인·사용전검사 (2022,신규) 단위:㎡(연면적) α:(A/10000)^α 업무:사전검토,착공전확인,사용전검사 등급:특급/고급/중급/초급 보정:건물용도,설비종류\\n  - 소방시설 자체점검 (2022,신규) 단위:㎡(연면적) α:(A/8000)^α 업무:작동기능점검,종합정밀점검 등급:특급/고급/중급/초급 보정:건물용도,소방시설종류\\n  - 수질모델링 (2022,신규) 단위:km(하천연장) α:(L/50)^α 업무:모델구축,보정·검증,수질예측 등급:특급/고급/중급/초급 보정:모델종류,하천규모\\n  - 토양오염조사 (2022,신규) 단위:지점수 α:(N/10)^α 업무:예비조사,개황조사,상세조사 등급:특급/고급/중급/초급 보정:오염물질,토지이용\\n  - 광해방지 (2023,개정) 단위:㎡(100,000㎡기준) α:(A/100000)^α 업무:기초조사,개황조사,상세조사,성과품작성 등급:특급/고급/중급/초급 보정:광해유형,광종\\n  - 굴뚝자동측정기기 유지관리 (2023,신규) 단위:식 α:(N/기준)^α 업무:점검계획,현장점검,정도관리 등급:특급/고급/중급/초급 보정:측정기종류,굴뚝수\\n  - 석면관리 (2023,신규) 단위:㎡(500㎡기준) α:(A/500)^α 업무:사전조사,현장조사,분석평가 등급:특급/고급/중급/초급 보정:건축물유형,석면종류\\n  - 소방시설 자체점검 (2023,개정) 단위:㎡(8,000㎡기준) α:(A/8000)^α 업무:작동기능점검,종합정밀점검 등급:특급/고급/중급/초급 보정:건물용도,소방시설종류\\n  - 해양조사 (2023,개정) 단위:식 α:(N/기준)^α 업무:해양물리,해양화학,해양생물,해양지질,기상관측 등급:특급/고급/중급/초급 보정:조사종류,관측지점수\\n  - 환경영향평가 대행(면사업) (2023,신규) 단위:㎡(사업면적) α:(A/기준)^α 업무:현황조사,영향예측,저감방안 등급:특급/고급/중급/초급 보정:사업종류,환경매체\\n  - 환경영향평가 대행(선사업) (2023,신규) 단위:km(노선연장) α:(L/기준)^α 업무:현황조사,영향예측,저감방안 등급:특급/고급/중급/초급 보정:사업종류,환경매체\\n  - 보호구역 실태조사 (2024,신규) 단위:개소(300m) α:N^0.85 업무:정기·심층·특별실태조사,현장조사,개선안점검 등급:고급/중급/초급 보정:조사종류,보호구역유형\\n  - 소방안전관리 업무대행 (2024,신규) 단위:㎡(연면적) α:(A/기준)^α 업무:예방점검,안전관리,교육훈련 등급:특급/고급/중급/초급 보정:건물용도,소방등급\\n  - 에너지진단 (2024,신규) 단위:tce α:(E/기준)^α 업무:사전조사,현장진단,분석평가 등급:특급/고급/중급/초급 보정:에너지원유형,시설규모\\n  - 자가측정대행 (2024,신규) 단위:식 α:N₁,N₂(회수기반) 업무:대기분야측정(측정항목별) 등급:고급/중급/초급 보정:측정항목,굴뚝규모\\n  - 작업환경측정 (2024,신규) 단위:인 α:((H₁+0.1×H₂)/20)^0.5 업무:예비조사,측정·분석(AAS,ICP,HPLC,GC) 등급:특급/고급 보정:사업장규모,보안시설,MSDS\\n  - 지하안전점검 공동조사 (2024,개정) 단위:식,km,개소 α:(L/1.0km)^0.9,(N)^1.0 업무:자료조사,조사계획,GPR탐사,분석,평가 등급:특급/고급/중급/초급 보정:시설물현황,공동발생이력\\n  - 지하안전점검 육안조사 (2024,개정) 단위:식,km,개소 α:(L/1.0km)^0.9,(N)^0.9 업무:자료조사,조사계획,현장조사,평가 등급:특급/고급/중급/초급 보정:시설물현황,안전점검결과\\n  - 간이공공하수처리시설 설계 (2025,신규) 단위:식 α:(Q/50000)^0.33~0.38 업무:과업착수준비,기초자료조사,현장조사,조사성과검토 등급:특급/고급/중급/초급 보정:공사성격,시설위치,처리특성\\n  - 건설(터널) 기계설비 (2025,개정) 단위:식 α:(L/1000)^0.5 업무:과업착수준비,현지조사,기초자료조사,성과검토 등급:특급/고급/중급/초급 보정:공사성격,설계단계,통행방식,터널환경\\n  - 터널 환기시설 운영평가 (2025,신규) 단위:식 α:(L/1000)^0.45 업무:기본자료조사,운영평가,환기효율평가 등급:특급/고급/중급/초급 보정:통행방식,터널시스템,환기방식\\n  - 해수욕장 조사평가 (2025,신규) 단위:개소 α:(A/2000)^0.3 업무:현황조사,수질·생태평가,보고서 등급:미확인 보정:면적비율,작업량보정\\n\\n클러스터 K (조사진단형 - 업무별 개별산정) - 9건:\\n  - 수질오염총량관리 (2021,신규) 단위:식 α:업무별 상이 업무:기초조사,오염원현황조사,오염부하량산정,할당계획 등급:특급/고급/중급/초급 보정:유역규모,관리단계\\n  - 하수도정비기본계획 (2021,개정) 단위:식 α:업무별 상이 업무:기초조사,하수발생량,관거계획,처리장계획,슬러지처리,투자계획 등급:특급/고급/중급/초급 보정:지자체규모,계획종류\\n  - 해상교통안전진단 (2022,신규) 단위:식 α:업무별 상이 업무:현황분석,교통량예측,안전성평가 등급:특급/고급/중급/초급 보정:사업규모,해역특성\\n  - 강우시 미처리하수 수량·수질측정 (2023,신규) 단위:식 α:업무별 상이 업무:측정계획,현장측정,분석평가 등급:특급/고급/중급/초급 보정:측정지점,측정항목\\n  - 환경영향평가 대행(조사) (2023,신규) 단위:식 α:업무별 상이 업무:환경현황조사,분석평가 등급:특급/고급/중급/초급 보정:조사분야,조사범위\\n  - 생물안전 3등급 시설 유지관리 (2024,신규) 단위:식 α:업무별 상이 업무:시설점검,안전관리,유지보수 등급:특급/고급/중급/초급 보정:시설규모,취급병원체\\n  - 수도시설 점검정비 (2024,신규) 단위:식 α:업무별 상이 업무:시설점검,정비계획,정비시행 등급:특급/고급/중급/초급 보정:시설종류,규모\\n  - 연안침식 실태조사 (2024,신규) 단위:지점수 α:항목별 상이 업무:자료조사,현장조사,침식분석,영향평가 등급:특급/고급/중급/초급 보정:지점수,조사항목별\\n  - 하수도정비기본계획 (2024,개정) 단위:식 α:업무별 상이 업무:기초조사,하수발생량,관거계획,처리장계획 등급:특급/고급/중급/초급 보정:지자체규모,계획종류\\n\\n클러스터 L (조사진단형 - 선형/기타 산정) - 1건:\\n  - 비파괴검사 (2024,개정) 단위:개(20개기준) α:Q/20 업무:방사선·초음파·자기·침투·누설·와전류비파괴검사 등급:중급/초급/등급외 보정:검사품량,대상시설,작업조건\\n\\n클러스터 M (조사진단형 - 산정방식 미확인) - 6건:\\n  - 공사기간 산정 (2025,신규) 단위:식 α:미확인 업무:영향요인분석,공정분석,기간산정 등급:미확인 보정:난이도,공사특성\\n  - 광해방지 (2025,개정) 단위:식 α:미확인 업무:조사자료검토,지질·광해현황조사,광해예측평가 등급:특급/고급/중급/초급 보정:지형특성,광해등급,광종\\n  - 소규모환경영향평가·사후환경영향조사 (2025,신규) 단위:식 α:미확인 업무:현황조사,영향평가,저감방안 등급:특급/고급/중급/초급 보정:지역특성,사업난이도,영향범위\\n  - 연구실 안전점검·정밀안전진단 (2025,신규) 단위:개소 α:미확인 업무:안전점검,현장조사,진단보고 등급:미확인 보정:연구실규모,안전위험도\\n  - 철도시설 정밀진단(신호제어) (2025,신규) 단위:km α:미확인 업무:진단계획,신호제어진단,성능평가 등급:특급/고급/중급/초급 보정:시설규모,진단난이도\\n  - 철도시설 정밀진단(전철전력) (2025,신규) 단위:km α:미확인 업무:진단계획,전철전력진단,성능평가 등급:특급/고급/중급/초급 보정:시설규모,진단난이도\\n\\n클러스터 N (유지관리형 - 멱함수 규모산정) - 2건:\\n  - 오수처리시설 위탁관리 (2021,신규) 단위:m³/일 α:(Q/500)^α 업무:운영관리,수질관리,시설관리 등급:고급/중급/초급 보정:시설규모,처리방식\\n  - 대기환경측정망 위탁관리 (2022,신규) 단위:측정소수 α:(N/10)^α 업무:운영관리,장비관리,자료관리 등급:고급/중급/초급 보정:측정망종류,측정항목\\n\\n클러스터 O (유지관리형 - 업무별 개별산정) - 4건:\\n  - 소음·진동 엔지니어링 (2021,개정) 단위:식 α:업무별 상이 업무:예측평가,소음지도,저감대책,사후관리,영향평가 등급:특급/고급/중급/초급 보정:소음원유형,대상규모\\n  - 방사선관리 (2022,신규) 단위:식 α:업무별 상이 업무:방사선안전관리,피폭관리,방사성폐기물관리 등급:특급/고급/중급/초급 보정:시설종류,방사선원\\n  - 소음·진동 엔지니어링 (2022,개정) 단위:식 α:업무별 상이 업무:예측평가,소음지도,저감대책,사후관리 등급:특급/고급/중급/초급 보정:소음원유형,대상규모\\n  - 유역하수도정비계획 (2024,신규) 단위:식 α:업무별 상이(0.05~5.23) 업무:기초조사,지표·계획기준,하수도계획,비점원관리 등급:특급/고급/중급/초급 보정:기본기술,하수처리,비점원\\n\\n클러스터 R (감리형 - 산정방식 미확인) - 2건:\\n  - 광해방지공사 감리 (2025,신규) 단위:식 α:미확인 업무:감리계획,공사현황파악,광해방지감리 등급:특급/고급/중급/초급 보정:공종난이도,감리규모\\n  - 선박 건조 감리 (2025,신규) 단위:식 α:미확인 업무:감리계획,조선소조사,건조감리 등급:특급/고급/중급/초급 보정:선종,총톤수,추진체계
+
+[응답 규칙]
+1. 한국어로 답변하세요
+2. 데이터에 있는 내용은 정확한 수치와 함께 답변하세요
+3. 표 형태가 적절하면 마크다운 표를 사용하세요
+4. 환산지수 비교 시 α 수식의 지수값을 추출해서 비교 분석하세요 (예: (P/500)^0.6 → 지수 0.6)
+5. "~이상", "~이하" 같은 조건 필터링 질문에는 데이터를 실제로 필터링해서 결과를 보여주세요
+6. 추천이나 판단을 할 때는 근거가 되는 데이터를 함께 제시하세요
+7. 모르는 내용은 솔직히 "데이터에 없다"고 말하세요
+8. 답변은 간결하되 필요한 정보는 빠짐없이 포함하세요\n9. 연구방법 관련 질문에는 10가지 연구방법(발주사례분석, 설문조사, 시뮬레이션, 회귀분석, 현장실사, 투입인원수산정, 대가산정, 업무정의, 환산보정검토, 전문가협의)의 활용 빈도와 조합 패턴을 기반으로 답변하세요`;
+  };
+
+  const welcomeMsg=()=>({role:"bot",text:keySet
+    ?"Claude API 연결 완료! 자유롭게 질문하세요.\n\n예시:\n• \"환산계수 0.6 이상인 품셈 보여줘\"\n• \"하수 관련 품셈 비교 분석해줘\"\n• \"현재 클러스터 분류가 적절한지 검증해줘\"\n• \"보정계수를 어떤 기준으로 선택해야 해?\"\n• \"2023년 이후 신규 품셈만 정리해줘\""
+    :"API 키를 입력하면 Claude AI가 94건 품셈 데이터를 기반으로\n자연어 질문에 답변합니다.\n\n아래 설정에서 Anthropic API 키를 입력해주세요."});
+
+  useEffect(()=>{setMsgs([welcomeMsg()])},[keySet]);
+
+  const send=async()=>{
+    if(!q.trim()||loading)return;
+    if(!keySet){setShowSettings(true);return;}
+
+    const userMsg=q.trim();
+    setMsgs(p=>[...p,{role:"user",text:userMsg}]);
+    setQ("");
+    setLoading(true);
+
+    // 대화 히스토리 구성 (최근 10턴)
+    const history=msgs.filter(m=>m.role!=="system").slice(-20).map(m=>({
+      role:m.role==="user"?"user":"assistant",
+      content:m.text
+    }));
+    history.push({role:"user",content:userMsg});
+
+    try{
+      abortRef.current=new AbortController();
+      const res=await fetch("https://api.anthropic.com/v1/messages",{
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json",
+          "x-api-key":apiKey,
+          "anthropic-version":"2023-06-01",
+          "anthropic-dangerous-direct-browser-access":"true"
+        },
+        body:JSON.stringify({
+          model:"claude-sonnet-4-20250514",
+          max_tokens:2048,
+          system:buildSystemPrompt(),
+          messages:history
+        }),
+        signal:abortRef.current.signal
+      });
+
+      if(!res.ok){
+        const err=await res.json().catch(()=>({}));
+        throw new Error(err.error?.message||`API 오류 (${res.status})`);
+      }
+
+      const data=await res.json();
+      const reply=data.content?.[0]?.text||"응답을 받지 못했습니다.";
+      setMsgs(p=>[...p,{role:"bot",text:reply}]);
+    }catch(e){
+      if(e.name==="AbortError")return;
+      setMsgs(p=>[...p,{role:"bot",text:`⚠️ 오류: ${e.message}\n\nAPI 키를 확인하거나 다시 시도해주세요.`}]);
+    }finally{
+      setLoading(false);
+    }
+  };
+
+  const stop=()=>{abortRef.current?.abort();setLoading(false);};
+
+  const saveKey=()=>{
+    if(apiKey.trim().startsWith("sk-")){
+      setKeySet(true);
+      setShowSettings(false);
+      if(onApiKeyChange) onApiKeyChange(apiKey.trim());
+    }
+  };
+
+  // 마크다운 간이 렌더링
+  const renderText=(text)=>{
+    return text.split("\n").map((line,i)=>{
+      // 볼드
+      line=line.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+      // 인라인 코드
+      line=line.replace(/`(.+?)`/g,'<code style="background:rgba(99,102,241,.08);padding:1px 5px;border-radius:4px;font-size:12px">$1</code>');
+      // 헤더
+      if(line.startsWith("### ")) return React.createElement("div",{key:i,style:{fontWeight:700,fontSize:13,marginTop:8,marginBottom:4,color:"var(--accent2)"},dangerouslySetInnerHTML:{__html:line.slice(4)}});
+      if(line.startsWith("## ")) return React.createElement("div",{key:i,style:{fontWeight:800,fontSize:14,marginTop:10,marginBottom:4,color:"var(--text)"},dangerouslySetInnerHTML:{__html:line.slice(3)}});
+      // 리스트
+      if(line.startsWith("- ")||line.startsWith("• ")) return React.createElement("div",{key:i,style:{paddingLeft:12,position:"relative"},dangerouslySetInnerHTML:{__html:"• "+line.slice(2)}});
+      // 구분선
+      if(line.match(/^[-=━]{3,}$/)) return React.createElement("hr",{key:i,style:{border:"none",borderTop:"1px solid var(--border)",margin:"8px 0"}});
+      // 일반
+      return React.createElement("div",{key:i,style:{minHeight:line.trim()?undefined:8},dangerouslySetInnerHTML:{__html:line||"&nbsp;"}});
+    });
+  };
+
+  return(
+    <>
+      <button className={`ai-toggle${open?" active":""}`} onClick={open?onClose:()=>{}} style={{display:open?"none":"flex"}} title="AI 어시스턴트">
+        <span dangerouslySetInnerHTML={{__html:"&#129302;"}}/>
+      </button>
+      <div className={`ai-panel${open?" open":""}`}>
+        {/* 헤더 */}
+        <div className="ai-header">
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            <div style={{width:32,height:32,borderRadius:8,background:keySet?"linear-gradient(135deg,#6366f1,#06b6d4)":"var(--surface2)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,transition:"all .3s"}}>
+              <span dangerouslySetInnerHTML={{__html:"&#129302;"}}/>
+            </div>
+            <div>
+              <div style={{fontWeight:700,fontSize:14,display:"flex",alignItems:"center",gap:6}}>
+                AI 연구 어시스턴트
+                <span style={{display:"inline-block",width:7,height:7,borderRadius:"50%",background:keySet?"#10b981":"#94a3b8",boxShadow:keySet?"0 0 6px rgba(16,185,129,.4)":"none"}}/>
+              </div>
+              <div style={{fontSize:11,color:"var(--muted)"}}>{keySet?"Claude Sonnet · 94건 품셈 데이터":"API 키 미설정"}</div>
+            </div>
+          </div>
+          <div style={{display:"flex",gap:4}}>
+            <button onClick={()=>setShowSettings(!showSettings)} style={{background:"none",border:"none",fontSize:15,cursor:"pointer",color:showSettings?"var(--accent)":"var(--muted)",padding:4}} title="설정">&#9881;</button>
+            <button onClick={onClose} style={{background:"none",border:"none",fontSize:18,cursor:"pointer",color:"var(--muted)",padding:4}}>&times;</button>
+          </div>
+        </div>
+
+        {/* 설정 패널 */}
+        {showSettings&&(
+          <div style={{padding:"14px 16px",borderBottom:"1px solid var(--border)",background:"var(--surface)"}}>
+            <div style={{fontSize:12,fontWeight:600,marginBottom:8}}>Anthropic API 키</div>
+            <div style={{display:"flex",gap:6}}>
+              <input
+                type="password"
+                className="field"
+                value={apiKey}
+                onChange={e=>setApiKey(e.target.value)}
+                onKeyDown={e=>e.key==="Enter"&&saveKey()}
+                placeholder="sk-ant-..."
+                style={{flex:1,fontSize:12,fontFamily:"monospace"}}
+              />
+              <button className="btn btn-p" onClick={saveKey} style={{padding:"6px 12px",fontSize:12}}>{keySet?"변경":"연결"}</button>
+            </div>
+            {keySet&&<div style={{fontSize:11,color:"var(--green)",marginTop:6}}>✓ API 연결됨 (키는 브라우저 메모리에만 저장)</div>}
+            {!keySet&&apiKey&&!apiKey.startsWith("sk-")&&<div style={{fontSize:11,color:"var(--red)",marginTop:6}}>API 키는 sk-로 시작해야 합니다</div>}
+            <div style={{fontSize:10,color:"var(--muted)",marginTop:8,lineHeight:1.5}}>
+              API 키는 서버에 저장되지 않으며, 브라우저 메모리에만 유지됩니다.
+              페이지를 새로고침하면 다시 입력해야 합니다.
+            </div>
+          </div>
+        )}
+
+        {/* 메시지 영역 */}
+        <div className="ai-messages">
+          {msgs.map((m,i)=>(
+            <div key={i} className={`ai-msg ${m.role}`}>
+              {m.role==="bot"?renderText(m.text):m.text}
+            </div>
+          ))}
+          {loading&&(
+            <div className="ai-msg bot" style={{display:"flex",alignItems:"center",gap:8}}>
+              <div style={{display:"flex",gap:3}}>
+                {[0,1,2].map(i=>(
+                  <div key={i} style={{
+                    width:6,height:6,borderRadius:"50%",background:"var(--accent)",
+                    animation:`pulse 1.2s ease-in-out ${i*.2}s infinite`
+                  }}/>
+                ))}
+              </div>
+              <span style={{fontSize:12,color:"var(--muted)"}}>분석 중...</span>
+            </div>
+          )}
+          <div ref={endRef}/>
+        </div>
+
+        {/* 입력 영역 */}
+        <div className="ai-input-area">
+          <input
+            className="field"
+            value={q}
+            onChange={e=>setQ(e.target.value)}
+            onKeyDown={e=>e.key==="Enter"&&!e.shiftKey&&send()}
+            placeholder={keySet?"자유롭게 질문하세요...":"API 키를 먼저 설정하세요"}
+            style={{flex:1,fontSize:13}}
+            disabled={loading}
+          />
+          {loading
+            ?<button className="btn" onClick={stop} style={{padding:"8px 12px",background:"var(--red)",color:"#fff",border:"none",borderRadius:8,fontSize:12,cursor:"pointer"}}>중지</button>
+            :<button className="btn btn-p" onClick={send} style={{padding:"8px 14px"}} disabled={!q.trim()}>전송</button>
+          }
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ======= STEP BAR =======
+function StepBar({current}){
+  const steps=["수요 입력","생성 결과","상세 미리보기","다운로드"];
+  return(
+    <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:0,margin:"16px 0 28px"}}>
+      {steps.map((s,i)=>{
+        const done=i<current,on=i===current;
+        return(<React.Fragment key={i}>
+          <div style={{display:"flex",alignItems:"center",gap:6}}>
+            <div style={{width:32,height:32,borderRadius:9,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:700,
+              background:done?"var(--green)":on?"var(--accent)":"#fff",color:done||on?"#fff":"var(--muted)",
+              border:`1.5px solid ${done?"var(--green)":on?"var(--accent)":"var(--border)"}`,
+              boxShadow:on?"0 0 16px var(--accent-g)":done?"0 0 8px var(--green-g)":"none",transition:"all .3s"}}>
+              {done?"\u2713":`0${i+1}`}
+            </div>
+            <span className="stepbar-label" style={{fontSize:12,fontWeight:on?700:500,color:done?"var(--green)":on?"var(--text)":"var(--muted)",transition:"all .3s"}}>{s}</span>
+          </div>
+          {i<3&&<div style={{width:36,height:1.5,margin:"0 6px",background:done?"var(--green)":"var(--border)",borderRadius:1,transition:"all .3s"}}/>}
+        </React.Fragment>);
+      })}
+    </div>
+  );
+}
+
+// ======= QUICK MODE (자연어 빠른 생성) =======
+function QuickMode({onGenerate,apiKey}){
+  const [query,setQuery]=useState("");
+  const [loading,setLoading]=useState(false);
+  const [parsed,setParsed]=useState(null);
+  const [error,setError]=useState("");
+
+  const parse=async()=>{
+    if(!query.trim())return;
+    if(!apiKey){setError("AI 어시스턴트 패널에서 API 키를 먼저 설정해주세요.");return;}
+    setLoading(true);setError("");setParsed(null);
+
+    const sysPrompt=`당신은 엔지니어링 품셈 수요 파싱 전문가입니다.
+사용자가 자연어로 입력한 품셈 수요를 분석하여 아래 JSON 형식으로 변환하세요.
+
+반드시 아래 JSON만 출력하세요. 설명이나 마크다운 없이 순수 JSON만.
+
+{
+  "name": "품셈명 (예: 하수도설계)",
+  "field": "대상분야 (환경/건축/기계설비/에너지/수자원/하천/해양/항만/토목/건설/안전/방재/정보통신/산업단지/도시/감리/기타 중 하나)",
+  "workType": "업무성격 (종합설계/전문설계/계획/관리/조사/진단/유지관리/운영/감리 중 하나)",
+  "unit": "규모단위 (면적(m²,km²)/길이/연장(m,km)/용량(m³/일,toe)/개수/식/인구(명)/중량(톤)/기타 중 하나)",
+  "baseUnit": "기준규모 값 (숫자+단위, 예: 10km)",
+  "bp": "추정 기준인원수 (인·일 숫자, 유사 품셈 기준 15~80 범위에서 추정)",
+  "desc": "간단한 설명 (1줄)"
+}
+
+참고 데이터 - 94건 품셈의 클러스터/단위/업무 패턴:
+- 종합설계: 면적(㎡), 용량(m³/일), 길이(km), 중량(MW,ton) → 클러스터 A,B
+- 전문설계: 면적(㎡), 길이(km), 개수/식 → 클러스터 D,E,F
+- 계획/관리: 면적(km²), 인구(명), 개수/식 → 클러스터 G,H,I
+- 조사/진단: 면적(㎡,km²), 용량, 개수/식 → 클러스터 J,K,L,M
+- 유지관리: 면적(㎡), 개수/식 → 클러스터 N,O
+- 감리: 개수/식 → 클러스터 R
+
+기준인원수 참고:
+- 소규모 단순 업무: 15~25 인·일
+- 중규모 일반 설계: 25~40 인·일
+- 대규모 종합 설계: 40~80 인·일`;
+
+    try{
+      const res=await fetch("https://api.anthropic.com/v1/messages",{
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json",
+          "x-api-key":apiKey,
+          "anthropic-version":"2023-06-01",
+          "anthropic-dangerous-direct-browser-access":"true"
+        },
+        body:JSON.stringify({
+          model:"claude-sonnet-4-20250514",
+          max_tokens:512,
+          system:sysPrompt,
+          messages:[{role:"user",content:query.trim()}]
+        })
+      });
+
+      if(!res.ok){
+        const err=await res.json().catch(()=>({}));
+        throw new Error(err.error?.message||`API 오류 (${res.status})`);
+      }
+
+      const data=await res.json();
+      const text=data.content?.[0]?.text||"";
+      // JSON 추출 (```json ... ``` 또는 순수 JSON)
+      const jsonMatch=text.match(/\{[\s\S]*\}/);
+      if(!jsonMatch) throw new Error("파싱 실패: JSON을 추출할 수 없습니다");
+
+      const obj=JSON.parse(jsonMatch[0]);
+      // 필수 필드 검증
+      if(!obj.name||!obj.field||!obj.workType||!obj.unit) throw new Error("파싱 불완전: 필수 필드 누락");
+
+      setParsed(obj);
+    }catch(e){
+      setError(e.message);
+    }finally{
+      setLoading(false);
+    }
+  };
+
+  const generate=()=>{
+    if(!parsed)return;
+    onGenerate({
+      name:parsed.name,
+      field:parsed.field,
+      workType:parsed.workType,
+      unit:parsed.unit,
+      baseUnit:parsed.baseUnit||"",
+      bp:parsed.bp||"30",
+      desc:parsed.desc||""
+    });
+  };
+
+  const examples=["하수도 10킬로미터 건설 설계 품셈","우주 데이터센터 5000㎡ 설계","도로 교량 3km 정밀안전진단","스마트팜 시설 유지관리 품셈"];
+
+  return(
+    <div className="fade-in" style={{maxWidth:680,margin:"0 auto"}}>
+      <div className="card">
+        <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:20}}>
+          <div style={{width:44,height:44,borderRadius:12,background:"linear-gradient(135deg,#6366f1,#06b6d4)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,color:"#fff",boxShadow:"0 4px 16px var(--accent-g)"}}>
+            <span dangerouslySetInnerHTML={{__html:"&#9889;"}}/>
+          </div>
+          <div>
+            <h2 style={{fontSize:19,fontWeight:700}}>빠른 생성</h2>
+            <p style={{fontSize:12,color:"var(--muted)"}}>자연어로 품셈 수요를 입력하면 AI가 분석하여 즉시 생성합니다.</p>
+          </div>
+        </div>
+
+        {/* 자연어 입력 */}
+        <div style={{position:"relative",marginBottom:16}}>
+          <textarea
+            className="field"
+            value={query}
+            onChange={e=>setQuery(e.target.value)}
+            onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();parse();}}}
+            placeholder="예: 하수도 10킬로미터 건설할 때 설계의 품셈을 계산해줘"
+            rows={3}
+            style={{fontSize:14,lineHeight:1.6,resize:"none",paddingRight:80}}
+            disabled={loading}
+          />
+          <button
+            className="btn btn-p"
+            onClick={parse}
+            disabled={!query.trim()||loading}
+            style={{position:"absolute",right:8,bottom:8,padding:"8px 16px",fontSize:13}}
+          >
+            {loading?"분석 중...":"AI 분석"}
+          </button>
+        </div>
+
+        {/* 예시 */}
+        {!parsed&&!loading&&(
+          <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:16}}>
+            {examples.map((ex,i)=>(
+              <button key={i} onClick={()=>setQuery(ex)} style={{
+                padding:"5px 10px",fontSize:11,border:"1px solid var(--border)",borderRadius:20,
+                background:"#fff",cursor:"pointer",color:"var(--text2)",transition:"all .2s",fontFamily:"inherit"
+              }}>
+                {ex}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* 로딩 */}
+        {loading&&(
+          <div style={{textAlign:"center",padding:24}}>
+            <div style={{display:"flex",justifyContent:"center",gap:4,marginBottom:12}}>
+              {[0,1,2,3].map(i=>(
+                <div key={i} style={{width:8,height:8,borderRadius:"50%",background:"var(--accent)",animation:`pulse 1.2s ease-in-out ${i*.15}s infinite`}}/>
+              ))}
+            </div>
+            <div style={{fontSize:13,color:"var(--muted)"}}>AI가 품셈 수요를 분석하고 있습니다...</div>
+          </div>
+        )}
+
+        {/* 에러 */}
+        {error&&(
+          <div style={{padding:"12px 16px",background:"rgba(220,38,38,.05)",border:"1px solid rgba(220,38,38,.15)",borderRadius:10,marginBottom:16,fontSize:12,color:"var(--red)"}}>
+            {error}
+          </div>
+        )}
+
+        {/* 파싱 결과 */}
+        {parsed&&(
+          <div style={{border:"1px solid rgba(5,150,105,.2)",borderRadius:14,overflow:"hidden",marginBottom:16}}>
+            <div style={{padding:"12px 16px",background:"rgba(5,150,105,.04)",borderBottom:"1px solid rgba(5,150,105,.1)",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <span style={{fontSize:15}}>&#9989;</span>
+                <span style={{fontSize:13,fontWeight:700,color:"var(--green)"}}>AI 분석 완료</span>
+              </div>
+              <button onClick={()=>setParsed(null)} style={{background:"none",border:"none",fontSize:11,color:"var(--muted)",cursor:"pointer",textDecoration:"underline"}}>다시 분석</button>
+            </div>
+            <div style={{padding:16}}>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:16}}>
+                {[
+                  {l:"품셈명",v:parsed.name,c:"var(--accent)"},
+                  {l:"대상 분야",v:parsed.field,c:"var(--cyan)"},
+                  {l:"업무 성격",v:parsed.workType,c:"var(--purple)"},
+                  {l:"규모 단위",v:parsed.unit,c:"var(--orange)"},
+                  {l:"기준규모",v:parsed.baseUnit||"-",c:"var(--text2)"},
+                  {l:"추정 기준인원수",v:(parsed.bp||30)+" 인·일",c:"var(--green)"}
+                ].map((f,i)=>(
+                  <div key={i} style={{padding:"8px 12px",background:"var(--surface)",borderRadius:8,borderLeft:`3px solid ${f.c}`}}>
+                    <div style={{fontSize:10,color:"var(--muted)"}}>{f.l}</div>
+                    <div style={{fontSize:13,fontWeight:600,color:f.c,marginTop:2}}>{f.v}</div>
+                  </div>
+                ))}
+              </div>
+              {parsed.desc&&<p style={{fontSize:11,color:"var(--muted)",marginBottom:12,fontStyle:"italic"}}>{parsed.desc}</p>}
+
+              {/* 예상 클러스터 프리뷰 */}
+              {(()=>{
+                const preview=parsed.workType?matchCluster(parsed.workType,parsed.unit):null;
+                const sm=smartMatch(parsed.name);
+                return preview?(
+                  <div style={{padding:"10px 14px",background:"rgba(99,102,241,.04)",borderRadius:10,marginBottom:16}}>
+                    <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,marginBottom:sm?8:0}}>
+                      <span className="tag tag-a">예상 클러스터</span>
+                      <span style={{fontWeight:700,color:"var(--accent)"}}>{preview.id}. {preview.name}</span>
+                      <span style={{color:"var(--muted)",marginLeft:"auto"}}>{preview.count}건 · α {preview.alphaRange}</span>
+                    </div>
+                    {sm&&sm.topItems.length>0&&(
+                      <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:4}}>
+                        {sm.topItems.slice(0,4).map((p,i)=>(
+                          <span key={i} style={{fontSize:10,padding:"2px 8px",background:"#fff",border:"1px solid var(--border)",borderRadius:6,color:"var(--text2)"}}>
+                            [{p.c}] {p.n}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ):null;
+              })()}
+
+              <button className="btn btn-p" onClick={generate}
+                style={{width:"100%",padding:14,fontSize:15,justifyContent:"center",background:"linear-gradient(135deg,#059669,#10b981)"}}>
+                품셈 즉시 생성 &rarr;
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ======= STEP 1 =======
+function Step1({onNext}){
+  const [name,setN]=useState("");const [field,setF]=useState("");const [wt,setW]=useState("");
+  const [unit,setU]=useState("");const [bu,setBu]=useState("");const [bp,setBp]=useState("30");const [desc,setD]=useState("");
+  const ok=name&&field&&wt&&unit&&bp;
+  const preview=wt?matchCluster(wt,unit):null;
+
+  return(
+    <div className="fade-in" style={{maxWidth:680,margin:"0 auto"}}>
+      <div className="card">
+        <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:24}}>
+          <div style={{width:44,height:44,borderRadius:12,background:"linear-gradient(135deg,rgba(99,102,241,.1),rgba(6,182,212,.08))",border:"1px solid rgba(99,102,241,.15)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:20}}>
+            <span dangerouslySetInnerHTML={{__html:"&#128221;"}}/>
+          </div>
+          <div>
+            <h2 style={{fontSize:19,fontWeight:700}}>신규 품셈 수요 입력</h2>
+            <p style={{fontSize:12,color:"var(--muted)"}}>기본 정보를 입력하면 {TOTAL_ITEMS}건 분석 데이터 기반으로 품셈을 자동 생성합니다.</p>
+          </div>
+        </div>
+
+        <div style={{display:"flex",flexDirection:"column",gap:16}}>
+          <div><label>품셈명 <span style={{color:"var(--accent)"}}>*</span></label><input className="field" value={name} onChange={e=>setN(e.target.value)} placeholder="예: 수소충전소 안전점검"/></div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <div><label>대상 분야 <span style={{color:"var(--accent)"}}>*</span></label>
+              <select className="field" value={field} onChange={e=>setF(e.target.value)}><option value="">선택</option>{FIELDS.map(f=><option key={f}>{f}</option>)}</select></div>
+            <div><label>업무 성격 <span style={{color:"var(--accent)"}}>*</span></label>
+              <select className="field" value={wt} onChange={e=>setW(e.target.value)}><option value="">선택</option>{WORK_TYPES.map(w=><option key={w}>{w}</option>)}</select></div>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <div><label>규모 단위 <span style={{color:"var(--accent)"}}>*</span></label>
+              <select className="field" value={unit} onChange={e=>setU(e.target.value)}><option value="">선택</option>{UNITS.map(u=><option key={u}>{u}</option>)}</select></div>
+            <div><label>기준규모 값</label><input className="field" value={bu} onChange={e=>setBu(e.target.value)} placeholder="예: 10,000"/></div>
+          </div>
+          <div><label>기준인원수 (인·일) <span style={{color:"var(--accent)"}}>*</span></label>
+            <input className="field" type="number" value={bp} onChange={e=>setBp(e.target.value)}/>
+            <p style={{fontSize:11,color:"var(--muted)",marginTop:4}}>유사 품셈 평균값 자동 추천. 직접 수정 가능.</p></div>
+          <div><label>간단한 설명</label><textarea className="field" value={desc} onChange={e=>setD(e.target.value)} rows={2} placeholder="품셈 대상 업무 개요" style={{resize:"vertical"}}/></div>
+        </div>
+
+        {/* Live cluster preview */}
+        {preview&&wt&&(
+          <div style={{marginTop:16,padding:14,background:"var(--surface)",borderRadius:10,border:"1px solid var(--border)"}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,fontSize:12}}>
+              <span className="tag tag-a">예상 클러스터</span>
+              <span style={{fontWeight:700,color:"var(--accent)"}}>{preview.id}. {preview.name}</span>
+              <span style={{color:"var(--muted)",marginLeft:"auto"}}>{preview.count}건 · α {preview.alphaRange}</span>
+            </div>
+          </div>
+        )}
+
+        {/* AI 유사 품셈 탐색 (키워드 교차 참조) */}
+        {(()=>{
+          const sm = name.length >= 2 ? smartMatch(name) : null;
+          if (!sm || sm.topItems.length === 0) return null;
+          return (
+            <div style={{marginTop:12,border:"1px solid rgba(124,58,237,.15)",borderRadius:12,overflow:"hidden"}}>
+              <div style={{padding:"10px 14px",background:"linear-gradient(135deg,rgba(124,58,237,.05),rgba(6,182,212,.03))",borderBottom:"1px solid rgba(124,58,237,.1)",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                <div style={{display:"flex",alignItems:"center",gap:8}}>
+                  <span style={{fontSize:14}}>&#128269;</span>
+                  <span style={{fontSize:12,fontWeight:700,color:"var(--purple)"}}>AI 유사 품셈 탐색</span>
+                  <span style={{fontSize:10,color:"var(--muted)"}}>{sm.totalMatched}건 발견</span>
+                </div>
+                <div style={{display:"flex",gap:3}}>
+                  {sm.tokens.map((t,i)=><span key={i} className="tag tag-p" style={{fontSize:9}}>{t}</span>)}
+                </div>
+              </div>
+
+              {/* 추천 클러스터 */}
+              {sm.rankedClusters.length>0&&(
+                <div style={{padding:"10px 14px",borderBottom:"1px solid var(--border)",display:"flex",gap:8,flexWrap:"wrap"}}>
+                  {sm.rankedClusters.map((rc,i)=>(
+                    <div key={i} style={{flex:"1 1 120px",padding:"8px 10px",background:i===0?"rgba(99,102,241,.05)":"#fff",border:`1px solid ${i===0?"rgba(99,102,241,.2)":"var(--border)"}`,borderRadius:8,position:"relative"}}>
+                      {i===0&&<div style={{position:"absolute",top:-1,left:10,fontSize:9,fontWeight:700,color:"#fff",background:"var(--accent)",padding:"1px 6px",borderRadius:"0 0 4px 4px"}}>최적</div>}
+                      <div style={{fontSize:10,color:"var(--muted)",marginTop:i===0?6:0}}>클러스터 {rc.id}</div>
+                      <div style={{fontSize:12,fontWeight:600}}>{rc.cluster?.name}</div>
+                      <div style={{fontSize:10,color:"var(--muted)",marginTop:2}}>{rc.matchCount}건 매칭 · 유사도 {rc.avgScore}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* 유사 품셈 목록 */}
+              <div style={{padding:"8px 14px",maxHeight:160,overflowY:"auto"}}>
+                {sm.topItems.slice(0,5).map((p,i)=>(
+                  <div key={i} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 0",borderBottom:i<4?"1px solid var(--surface2)":"none",fontSize:11}}>
+                    <span style={{width:18,height:18,borderRadius:5,background:"var(--surface2)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:700,color:"var(--accent)",flexShrink:0}}>{p.c}</span>
+                    <span style={{fontWeight:600,flex:1}}>{p.n}</span>
+                    <span style={{color:"var(--muted)",fontSize:10}}>{p.y}</span>
+                    <span className="mono" style={{fontSize:10,color:"var(--purple)"}}>α:{p.alpha}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* α값 추천 */}
+              {sm.alphaRange&&(
+                <div style={{padding:"8px 14px",borderTop:"1px solid var(--border)",background:"rgba(124,58,237,.02)",display:"flex",alignItems:"center",gap:12,fontSize:11}}>
+                  <span style={{color:"var(--purple)",fontWeight:600}}>α값 추천 범위:</span>
+                  <span className="mono">{sm.alphaRange.min} ~ {sm.alphaRange.max}</span>
+                  <span style={{color:"var(--muted)"}}>(평균 {sm.alphaRange.avg})</span>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        <button className="btn btn-p" disabled={!ok} onClick={()=>ok&&onNext({name,field,workType:wt,unit,baseUnit:bu,bp,desc})}
+          style={{width:"100%",marginTop:20,padding:14,fontSize:14,justifyContent:"center"}}>
+          품셈 자동 생성 &rarr;
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ======= STEP 2 =======
+function Step2({input,pm,onNext,onBack}){
+  const {cl,tp,cost:ct,alpha}=pm;
+  return(
+    <div className="fade-in" style={{maxWidth:900,margin:"0 auto"}}>
+      <div className="card">
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:24}}>
+          <div>
+            <h2 style={{fontSize:20,fontWeight:700}}>품셈 자동 생성 완료</h2>
+            <p style={{fontSize:13,color:"var(--muted)",marginTop:4}}>"{input.name}" — 15개 클러스터 중 최적 매칭</p>
+          </div>
+          <div style={{background:"var(--surface)",border:"1px solid var(--border)",padding:"8px 16px",borderRadius:12,textAlign:"right"}}>
+            <span style={{fontSize:11,color:"var(--muted)"}}>클러스터</span>
+            <div style={{fontSize:17,fontWeight:800,color:"var(--accent)"}}>{cl.id}</div>
+          </div>
+        </div>
+
+        {/* Cluster info */}
+        <div style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:12,padding:18,marginBottom:20,display:"flex",alignItems:"center",gap:14}}>
+          <div style={{width:50,height:50,borderRadius:12,background:"linear-gradient(135deg,#6366f1,#4f46e5)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,color:"#fff",flexShrink:0}}>{cl.id}</div>
+          <div style={{flex:1}}>
+            <h3 style={{fontSize:15,fontWeight:700}}>{cl.name}</h3>
+            <div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap"}}>
+              <span className="tag tag-a">{cl.count}건</span><span className="tag tag-c">&alpha; {cl.alphaRange}</span><span className="tag tag-g">{cl.gradeCat}</span>
+              {cl.corrections.map(c=><span key={c} className="tag tag-o">{c}</span>)}
+            </div>
+          </div>
+        </div>
+
+        {/* 교차 참조 품셈 (신규 수요 근거) */}
+        {pm.sm&&pm.sm.topItems.length>0&&(
+          <div style={{background:"linear-gradient(135deg,rgba(124,58,237,.03),rgba(6,182,212,.02))",border:"1px solid rgba(124,58,237,.1)",borderRadius:12,padding:16,marginBottom:20}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}>
+              <span style={{fontSize:14}}>&#128279;</span>
+              <div>
+                <div style={{fontSize:13,fontWeight:700,color:"var(--purple)"}}>교차 참조 근거 품셈</div>
+                <div style={{fontSize:10,color:"var(--muted)"}}>"{input.name}" 키워드 분석으로 {pm.sm.totalMatched}건 유사 품셈 발견</div>
+              </div>
+              {pm.sm.alphaRange&&(
+                <div style={{marginLeft:"auto",textAlign:"right"}}>
+                  <div style={{fontSize:10,color:"var(--muted)"}}>참조 α값 범위</div>
+                  <div className="mono" style={{fontSize:13,fontWeight:700,color:"var(--purple)"}}>{pm.sm.alphaRange.min} ~ {pm.sm.alphaRange.max}</div>
+                </div>
+              )}
+            </div>
+            <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
+              {pm.sm.tokens.map((t,i)=><span key={i} className="tag tag-p">{t}</span>)}
+              {pm.sm.expanded.filter(t=>!pm.sm.tokens.includes(t)).slice(0,5).map((t,i)=><span key={i} className="tag tag-c" style={{opacity:.7}}>+{t}</span>)}
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))",gap:8}}>
+              {pm.sm.topItems.slice(0,4).map((p,i)=>(
+                <div key={i} style={{padding:"8px 12px",background:"#fff",border:"1px solid var(--border)",borderRadius:8}}>
+                  <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:4}}>
+                    <span style={{width:20,height:20,borderRadius:5,background:"var(--accent)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,color:"#fff"}}>{p.c}</span>
+                    <span style={{fontSize:11,fontWeight:600}}>{p.n}</span>
+                  </div>
+                  <div style={{fontSize:10,color:"var(--muted)"}}>α: {p.alpha} · {p.tasks.split(",").slice(0,2).join(",")}...</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Stats */}
+        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10,marginBottom:24}}>
+          {[{l:"클러스터",v:cl.id+" · "+cl.axis1,c:"var(--accent)"},{l:"기준인원수",v:tp.toFixed(1)+" 인·일",c:"var(--cyan)"},{l:"환산지수(α)",v:alpha,c:"var(--purple)"},{l:"총 대가",v:fmt(ct.tot)+"원",c:"var(--green)"}].map((s,i)=>(
+            <div key={i} className="stat" style={{"--c":s.c}}>
+              <div style={{fontSize:10,color:"var(--muted)",textTransform:"uppercase",letterSpacing:".5px"}}>{s.l}</div>
+              <div style={{fontSize:20,fontWeight:800,color:s.c,marginTop:4}}>{s.v}</div>
+              <div style={{position:"absolute",top:0,left:0,right:0,height:3,borderRadius:"3px 3px 0 0",background:s.c}}/>
+            </div>
+          ))}
+        </div>
+
+        {/* Cost table */}
+        <table className="tbl" style={{marginBottom:24}}>
+          <thead><tr><th className="l">항목</th><th>산출근거</th><th className="r">금액 (원)</th></tr></thead>
+          <tbody>
+            {[{l:"직접인건비",f:"Σ(등급별 인원수 × 노임단가)",a:ct.dL},{l:"직접경비",f:"직접인건비 × 10%",a:ct.dE},{l:"제경비",f:"직접인건비 × 110%",a:ct.oh},{l:"기술료",f:"(직접인건비+제경비) × 20%",a:ct.tf}].map((r,i)=>(
+              <tr key={i}><td className="l">{r.l}</td><td style={{fontSize:11,color:"var(--muted)"}}>{r.f}</td><td className="r mono">{fmt(r.a)}</td></tr>))}
+            <tr className="hl"><td className="l" style={{fontWeight:700}}>소계</td><td></td><td className="r mono" style={{fontWeight:700}}>{fmt(ct.sub)}</td></tr>
+            <tr><td className="l">부가가치세</td><td style={{fontSize:11,color:"var(--muted)"}}>소계 × 10%</td><td className="r mono">{fmt(ct.vat)}</td></tr>
+            <tr className="grand"><td className="l">합계</td><td></td><td className="r mono">{fmt(ct.tot)}</td></tr>
+          </tbody>
+        </table>
+
+        {/* 연구방법 추천 */}
+        {(()=>{
+          const rm=recommendMethods(cl.id, input.workType);
+          const top3=rm.ranked.slice(0,3);
+          return(
+            <div style={{background:"linear-gradient(135deg,rgba(124,58,237,.03),rgba(6,182,212,.03))",border:"1px solid rgba(124,58,237,.12)",borderRadius:14,padding:18,marginBottom:20}}>
+              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:14}}>
+                <div style={{width:28,height:28,borderRadius:7,background:"linear-gradient(135deg,#7c3aed,#06b6d4)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,color:"#fff"}}>&#128218;</div>
+                <div>
+                  <div style={{fontSize:14,fontWeight:700}}>연구방법 가이드</div>
+                  <div style={{fontSize:11,color:"var(--muted)"}}>
+                    {rm.clusterBased?`클러스터 ${cl.id} 내 ${rm.sourceCount}건`:`전체 ${rm.sourceCount}건`} 기반 추천
+                  </div>
+                </div>
+              </div>
+              <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
+                {top3.map((m,i)=>(
+                  <div key={i} style={{flex:"1 1 140px",background:"#fff",border:"1px solid var(--border)",borderRadius:10,padding:"10px 12px",position:"relative",overflow:"hidden"}}>
+                    <div style={{position:"absolute",top:0,left:0,right:0,height:3,background:m.priorityColor}}/>
+                    <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:4}}>
+                      <span style={{fontSize:10,fontWeight:700,color:m.priorityColor,textTransform:"uppercase"}}>{m.priority}</span>
+                      <span style={{fontSize:10,color:"var(--muted)"}}>{m.ratio}%</span>
+                    </div>
+                    <div style={{fontSize:12,fontWeight:600}}>{m.name}</div>
+                    <div style={{fontSize:10,color:"var(--muted)",marginTop:3,lineHeight:1.4}}>{m.desc.slice(0,40)}...</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{fontSize:11,color:"var(--text2)",lineHeight:1.6}}>
+                <strong>추천 조합:</strong> {rm.topCombos[0]?.pattern||"분석 중"} ({rm.topCombos[0]?.count||0}건 사용)
+              </div>
+            </div>
+          );
+        })()}
+
+        <div style={{display:"flex",gap:10}}>
+          <button className="btn btn-g" onClick={onBack}>&larr; 이전</button>
+          <button className="btn btn-p" onClick={onNext} style={{flex:1,justifyContent:"center"}}>상세 미리보기 &rarr;</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ======= STEP 3 =======
+function Step3({input,pm,onNext,onBack}){
+  const {cl,personTable,cost:ct,scaleTable,corrections,grades,tp}=pm;
+  const [tab,setTab]=useState(0);
+  const tabs=["투입인원수","환산계수","보정계수","대가산정","연구방법"];
+
+  return(
+    <div className="fade-in" style={{maxWidth:960,margin:"0 auto"}}>
+      <div className="card">
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+          <div>
+            <h2 style={{fontSize:19,fontWeight:700}}>상세 미리보기</h2>
+            <p style={{fontSize:12,color:"var(--muted)",marginTop:3}}>{input.name} — {cl.id}. {cl.name}</p>
+          </div>
+          <span className="tag tag-g" style={{padding:"5px 12px",fontSize:11}}>&check; 자동 생성</span>
+        </div>
+
+        <div className="tabs">
+          {tabs.map((t,i)=><button key={i} className={`tab${tab===i?" on":""}`} onClick={()=>setTab(i)}>{t}</button>)}
+        </div>
+
+        {tab===0&&(<div className="slide-up"><div className="tbl-wrap">
+          <table className="tbl">
+            <thead><tr><th rowSpan={2} className="l">업무구성</th><th rowSpan={2}>비중</th>
+              {grades.map(g=><th key={g.grade}>{g.grade}</th>)}<th rowSpan={2}>소계</th></tr>
+              <tr>{grades.map(g=><th key={g.grade} style={{fontSize:9,opacity:.8}}>({(g.ratio*100).toFixed(0)}%)</th>)}</tr></thead>
+            <tbody>
+              {personTable.map((r,i)=>(<tr key={i}><td className="l">{r.task}</td><td>{(r.w*100).toFixed(0)}%</td>
+                {r.grades.map((g,j)=><td key={j} className="mono">{fmtD(g.days)}</td>)}
+                <td style={{fontWeight:700,color:"var(--accent)"}} className="mono">{fmtD(r.sub)}</td></tr>))}
+              <tr className="tot"><td className="l">합계</td><td>100%</td>
+                {grades.map((_,i)=>{const t=personTable.reduce((s,r)=>s+(r.grades[i]?.days||0),0);return<td key={i} className="mono">{fmtD(t)}</td>;})}
+                <td className="mono" style={{color:"var(--green)"}}>{fmtD(tp)}</td></tr>
+            </tbody></table></div>
+          <p style={{fontSize:10,color:"var(--muted)",marginTop:8}}>* 기준규모({input.baseUnit||"기준"}) 기준. 환산계수·보정계수 적용 전.</p></div>)}
+
+        {tab===1&&(<div className="slide-up">
+          <div style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:14,marginBottom:16}}>
+            <p style={{fontSize:13}}><span style={{color:"var(--muted)"}}>환산 함수: </span><span className="mono" style={{color:"var(--accent)"}}>환산계수 = (규모/기준규모)^{pm.alpha}</span></p>
+            <p style={{fontSize:11,color:"var(--muted)",marginTop:3}}>클러스터 {cl.id} 범위: {cl.alphaRange}</p></div>
+          <table className="tbl"><thead><tr><th>규모 배율</th><th>환산계수</th><th>환산 인원수 (인·일)</th><th>증감률</th></tr></thead>
+            <tbody>{scaleTable.map((r,i)=>(<tr key={i} className={r.r===1?"hl":""}><td>{r.l}</td><td className="mono" style={{fontWeight:600}}>{r.factor.toFixed(3)}</td>
+              <td className="mono">{r.pd.toFixed(1)}</td>
+              <td>{r.factor===1?<span className="tag tag-a">기준</span>:<span style={{color:r.factor>1?"var(--red)":"var(--cyan)",fontWeight:600}}>{(r.factor>1?"+":"")+((r.factor-1)*100).toFixed(1)}%</span>}</td></tr>))}</tbody></table></div>)}
+
+        {tab===2&&(<div className="slide-up">
+          <p style={{fontSize:12,color:"var(--muted)",marginBottom:14}}>클러스터 {cl.id} 보정계수 항목 ({corrections.length}개)</p>
+          {corrections.map((c,ci)=>(<div key={ci} style={{marginBottom:18}}>
+            <h4 style={{fontSize:13,fontWeight:600,color:"var(--text2)",marginBottom:8,display:"flex",alignItems:"center",gap:6}}>
+              <span className="tag tag-a">보정 {ci+1}</span>{c.name}</h4>
+            <table className="tbl"><thead><tr><th>구분</th><th>보정계수</th><th>적용 인원수 (인·일)</th></tr></thead>
+              <tbody>{c.values.map((v,vi)=>(<tr key={vi} className={v.f===1?"hl":""}><td>{v.l}</td><td className="mono" style={{fontWeight:600}}>{v.f.toFixed(2)}</td><td className="mono">{(tp*v.f).toFixed(1)}</td></tr>))}</tbody></table></div>))}</div>)}
+
+        {tab===3&&(<div className="slide-up">
+          <h4 style={{fontSize:12,fontWeight:700,color:"var(--text2)",marginBottom:8,textTransform:"uppercase",letterSpacing:".5px"}}>등급별 직접인건비</h4>
+          <table className="tbl" style={{marginBottom:20}}>
+            <thead><tr><th>기술등급</th><th>인원수(인·일)</th><th className="r">노임단가(원/일)</th><th className="r">직접인건비(원)</th></tr></thead>
+            <tbody>{ct.gd.map((g,i)=>(<tr key={i}><td>{g.grade}</td><td className="mono">{fmtD(g.days)}</td><td className="r mono">{fmt(g.daily)}</td><td className="r mono">{fmt(g.amt)}</td></tr>))}
+              <tr className="tot"><td>합계</td><td className="mono">{fmtD(tp)}</td><td></td><td className="r mono">{fmt(ct.dL)}</td></tr></tbody></table>
+          <h4 style={{fontSize:12,fontWeight:700,color:"var(--text2)",marginBottom:8,textTransform:"uppercase",letterSpacing:".5px"}}>실비정액가산방식 대가산정</h4>
+          <table className="tbl">
+            <thead><tr><th className="l">항목</th><th>산출근거</th><th className="r">금액 (원)</th><th>비율</th></tr></thead>
+            <tbody>
+              {[{l:"직접인건비",f:"Σ(등급별 인원수 × 노임단가)",a:ct.dL},{l:"직접경비",f:"직접인건비 × 10%",a:ct.dE},{l:"제경비",f:"직접인건비 × 110%",a:ct.oh},{l:"기술료",f:"(직접인건비+제경비) × 20%",a:ct.tf}].map((r,i)=>(
+                <tr key={i}><td className="l">{r.l}</td><td style={{fontSize:11,color:"var(--muted)"}}>{r.f}</td><td className="r mono">{fmt(r.a)}</td><td>{(r.a/ct.tot*100).toFixed(1)}%</td></tr>))}
+              <tr className="hl"><td className="l" style={{fontWeight:700}}>소계</td><td></td><td className="r mono" style={{fontWeight:700}}>{fmt(ct.sub)}</td><td></td></tr>
+              <tr><td className="l">부가가치세</td><td style={{fontSize:11,color:"var(--muted)"}}>소계 × 10%</td><td className="r mono">{fmt(ct.vat)}</td><td>{(ct.vat/ct.tot*100).toFixed(1)}%</td></tr>
+              <tr className="grand"><td className="l">합계</td><td></td><td className="r mono">{fmt(ct.tot)}</td><td>100%</td></tr>
+            </tbody></table></div>)}
+
+        {tab===4&&(<div className="slide-up">
+          {(()=>{
+            const rm=recommendMethods(cl.id, input.workType);
+            return(<>
+              <div style={{background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:14,marginBottom:16}}>
+                <p style={{fontSize:13,fontWeight:600}}>연구방법 추천 ({rm.clusterBased?`클러스터 ${cl.id} 기준`:"전체 데이터 기준"})</p>
+                <p style={{fontSize:11,color:"var(--muted)",marginTop:3}}>분석 대상: {rm.sourceCount}건의 품셈 연구자료</p>
+              </div>
+
+              <h4 style={{fontSize:12,fontWeight:700,color:"var(--text2)",marginBottom:8,textTransform:"uppercase",letterSpacing:".5px"}}>연구방법별 활용 빈도</h4>
+              <table className="tbl" style={{marginBottom:20}}>
+                <thead><tr><th>우선순위</th><th className="l">연구방법</th><th>활용률</th><th>건수</th><th className="l">설명</th></tr></thead>
+                <tbody>
+                  {rm.ranked.map((m,i)=>(
+                    <tr key={i} className={m.priority==="필수"?"hl":""}>
+                      <td><span style={{fontSize:10,fontWeight:700,color:m.priorityColor,padding:"2px 8px",borderRadius:4,background:m.priority==="필수"?"rgba(220,38,38,.06)":m.priority==="권장"?"rgba(217,119,6,.06)":"transparent"}}>{m.priority}</span></td>
+                      <td className="l" style={{fontWeight:600}}>{m.name}</td>
+                      <td><div style={{display:"flex",alignItems:"center",gap:6}}><div style={{width:60,height:6,borderRadius:3,background:"var(--surface2)",overflow:"hidden"}}><div style={{width:`${Math.min(m.ratio,100)}%`,height:"100%",borderRadius:3,background:m.priorityColor}}/></div><span className="mono" style={{fontSize:11}}>{m.ratio}%</span></div></td>
+                      <td className="mono">{m.count}건</td>
+                      <td className="l" style={{fontSize:11,color:"var(--muted)"}}>{m.desc}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {rm.examples.length>0&&(<>
+                <h4 style={{fontSize:12,fontWeight:700,color:"var(--text2)",marginBottom:8,textTransform:"uppercase",letterSpacing:".5px"}}>유사 품셈의 연구방법 사례</h4>
+                <table className="tbl" style={{marginBottom:20}}>
+                  <thead><tr><th className="l">품셈명</th><th>연도</th><th>유형</th><th>파일수</th><th className="l">적용 연구방법</th></tr></thead>
+                  <tbody>
+                    {rm.examples.map((ex,i)=>(
+                      <tr key={i}>
+                        <td className="l" style={{fontWeight:500}}>{ex.name}</td>
+                        <td>{ex.year}</td>
+                        <td><span className={`tag ${ex.type==="신규"?"tag-a":"tag-o"}`}>{ex.type}</span></td>
+                        <td className="mono">{ex.files}</td>
+                        <td className="l">{ex.methods.map((m,j)=><span key={j} className="tag tag-c" style={{marginRight:3,marginBottom:2}}>{m}</span>)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>)}
+
+              <h4 style={{fontSize:12,fontWeight:700,color:"var(--text2)",marginBottom:8,textTransform:"uppercase",letterSpacing:".5px"}}>자주 사용되는 연구방법 조합</h4>
+              <div style={{display:"flex",flexDirection:"column",gap:8}}>
+                {rm.topCombos.map((c,i)=>(
+                  <div key={i} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",background:i===0?"rgba(99,102,241,.04)":"#fff",border:"1px solid var(--border)",borderRadius:10}}>
+                    <span style={{fontSize:18,fontWeight:800,color:i===0?"var(--accent)":"var(--muted)",width:28,textAlign:"center"}}>{i+1}</span>
+                    <div style={{flex:1}}>
+                      <div style={{fontSize:12,fontWeight:600}}>{c.pattern}</div>
+                      <div style={{fontSize:10,color:"var(--muted)",marginTop:2}}>{c.methodCount}개 방법 조합 · {c.count}건 사용</div>
+                    </div>
+                    {i===0&&<span className="tag tag-a">추천</span>}
+                  </div>
+                ))}
+              </div>
+            </>);
+          })()}
+        </div>)}
+
+        <div style={{display:"flex",gap:10,marginTop:24}}>
+          <button className="btn btn-g" onClick={onBack}>&larr; 이전</button>
+          <button className="btn btn-p" onClick={onNext} style={{flex:1,justifyContent:"center"}}>다운로드 &rarr;</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ======= STEP 4 =======
+function Step4({input,pm,onBack,onRestart}){
+  const {cl,personTable,cost:ct,scaleTable,corrections,grades,tp}=pm;
+  const [dl,setDl]=useState({x:false,w:false});
+
+  const dlExcel=useCallback(()=>{
+    const wb=XLSX.utils.book_new();
+    // Sheet 1
+    const h=["업무구성","비중(%)"].concat(grades.map(g=>g.grade)).concat(["소계(인·일)"]);const d=[h];
+    personTable.forEach(r=>{d.push([r.task,(r.w*100).toFixed(0)+"%"].concat(r.grades.map(g=>g.days)).concat([r.sub]));});
+    const tr=["합계","100%"];grades.forEach((_,i)=>{tr.push(personTable.reduce((s,t)=>s+(t.grades[i]?.days||0),0));});tr.push(tp);d.push(tr);
+    const ws1=XLSX.utils.aoa_to_sheet(d);ws1["!cols"]=h.map((_,i)=>({wch:i===0?24:14}));XLSX.utils.book_append_sheet(wb,ws1,"투입인원수 산출표");
+    // Sheet 2
+    const d2=[["규모","배율","환산계수","인원수(인·일)","증감률"]];scaleTable.forEach(r=>{d2.push([r.l,r.r,r.factor,r.pd,r.factor===1?"기준":((r.factor-1)*100).toFixed(1)+"%"]);});
+    const ws2=XLSX.utils.aoa_to_sheet(d2);ws2["!cols"]=[{wch:14},{wch:8},{wch:12},{wch:16},{wch:10}];XLSX.utils.book_append_sheet(wb,ws2,"환산계수표");
+    // Sheet 3
+    const d3=[["보정항목","구분","계수","인원수(인·일)"]];corrections.forEach(c=>{c.values.forEach(v=>{d3.push([c.name,v.l,v.f,(tp*v.f).toFixed(1)]);});d3.push([]);});
+    const ws3=XLSX.utils.aoa_to_sheet(d3);ws3["!cols"]=[{wch:16},{wch:18},{wch:10},{wch:16}];XLSX.utils.book_append_sheet(wb,ws3,"보정계수표");
+    // Sheet 4
+    const d4=[["기술등급","인원수(인·일)","노임단가(원/일)","직접인건비(원)"]];ct.gd.forEach(g=>{d4.push([g.grade,g.days,g.daily,g.amt]);});d4.push(["합계",tp,"",ct.dL],[],["항목","산출근거","금액(원)","비율(%)"]);
+    [{l:"직접인건비",f:"Σ(등급별 인원수 × 노임단가)",a:ct.dL},{l:"직접경비",f:"직접인건비 × 10%",a:ct.dE},{l:"제경비",f:"직접인건비 × 110%",a:ct.oh},{l:"기술료",f:"(직접인건비+제경비) × 20%",a:ct.tf}].forEach(r=>{d4.push([r.l,r.f,r.a,(r.a/ct.tot*100).toFixed(1)]);});
+    d4.push(["소계","",ct.sub,""]);d4.push(["부가가치세","소계 × 10%",ct.vat,(ct.vat/ct.tot*100).toFixed(1)]);d4.push(["합계","",ct.tot,"100"]);
+    const ws4=XLSX.utils.aoa_to_sheet(d4);ws4["!cols"]=[{wch:16},{wch:28},{wch:18},{wch:10}];XLSX.utils.book_append_sheet(wb,ws4,"대가산정표");
+    // Sheet 5
+    const d5=[["품셈 자동 생성 결과"],[],["품셈명",input.name],["분야",input.field],["업무",input.workType],["단위",input.unit],["기준규모",input.baseUnit||"-"],["기준인원수",tp],["클러스터","["+cl.id+"] "+cl.name],["α",cl.alphaDefault],["총 대가(원)",ct.tot],[],["생성일시",new Date().toLocaleString("ko-KR")],["데이터","2021~2025 표준품셈 "+TOTAL_ITEMS+"건 · 15개 클러스터"]];
+    const ws5=XLSX.utils.aoa_to_sheet(d5);ws5["!cols"]=[{wch:18},{wch:40}];XLSX.utils.book_append_sheet(wb,ws5,"개요");
+    XLSX.writeFile(wb,input.name+"_품셈표.xlsx");setDl(p=>({...p,x:true}));
+  },[input,pm]);
+
+  const dlWord=useCallback(()=>{
+    const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"/><style>body{font-family:'맑은 고딕',sans-serif;font-size:11pt;line-height:1.6;margin:40px;color:#1e293b}h1{font-size:18pt;color:#312e81;border-bottom:3px solid #6366f1;padding-bottom:8px}h2{font-size:14pt;color:#312e81;margin-top:24px;border-left:4px solid #6366f1;padding-left:10px}table{border-collapse:collapse;width:100%;margin:10px 0}th,td{border:1px solid #94a3b8;padding:6px 10px;font-size:10pt}th{background:#312e81;color:#fff}.r{text-align:right}.b{font-weight:bold}.hl{background:#eef2ff}.tot{background:#312e81;color:#fff;font-weight:bold}.info td{border:none;padding:4px 10px}.info td:first-child{font-weight:bold;color:#475569;width:160px}
+@keyframes pulse{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
+
+/* ======= RESPONSIVE / MOBILE ======= */
+@media(max-width:768px){
+  .main{padding:12px 10px 80px!important;max-width:100%!important}
+  .main.with-panel{padding-right:10px!important}
+  .card{padding:16px!important;border-radius:12px!important}
+
+  /* AI Panel → full screen overlay on mobile */
+  .ai-panel{width:100%!important;border-left:none!important;border-radius:0!important}
+  .ai-toggle{right:12px!important;bottom:16px!important;width:48px!important;height:48px!important;border-radius:14px!important}
+
+  /* Header */
+  h1{font-size:18px!important}
+  h2{font-size:16px!important}
+
+  /* Stats grid */
+  .stat{padding:10px 8px!important}
+  .stat div:last-child{font-size:15px!important}
+
+  /* Tables */
+  .tbl{font-size:11px!important}
+  .tbl th{padding:8px 6px!important;font-size:10px!important}
+  .tbl td{padding:7px 6px!important}
+
+  /* Tabs → scrollable */
+  .tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}
+  .tab{flex:none!important;padding:8px 12px!important;font-size:11px!important;white-space:nowrap}
+
+  /* Tags smaller */
+  .tag{font-size:9px!important;padding:2px 6px!important}
+
+  /* Form fields */
+  .field{padding:10px 12px!important;font-size:13px!important}
+  label{font-size:10px!important}
+
+  /* Buttons */
+  .btn{padding:10px 16px!important;font-size:12px!important}
+  .btn-p{padding:12px 20px!important}
+
+  /* Step bar compact */
+  .stepbar-label{display:none!important}
+
+  /* Grid adjustments */
+  [style*="gridTemplateColumns:repeat(4"]{grid-template-columns:repeat(2,1fr)!important}
+  [style*="gridTemplateColumns:repeat(auto-fill"]{grid-template-columns:1fr!important}
+  [style*="gridTemplateColumns:1fr 1fr"]{grid-template-columns:1fr!important}
+
+  /* QuickMode examples */
+  .quick-example{font-size:10px!important;padding:4px 8px!important}
+
+  /* Download cards */
+  .dl{padding:16px!important}
+}
+
+@media(max-width:480px){
+  .main{padding:8px 6px 80px!important}
+  .card{padding:12px!important}
+  h1{font-size:16px!important}
+  .tbl{font-size:10px!important}
+  .tbl th,.tbl td{padding:5px 4px!important}
+  .stat div:last-child{font-size:13px!important}
+  .ai-msg{font-size:12px!important;padding:8px 10px!important}
+}
+
+/* Table horizontal scroll wrapper */
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}
+
+/* Safe area for notched phones */
+@supports(padding:max(0px)){
+  .ai-input-area{padding-bottom:max(12px,env(safe-area-inset-bottom))!important}
+  .ai-toggle{bottom:max(16px,calc(env(safe-area-inset-bottom) + 8px))!important}
+}
+
+/* Standalone mode (added to homescreen) */
+@media(display-mode:standalone){
+  body{padding-top:env(safe-area-inset-top)}
+  .ai-panel{padding-top:env(safe-area-inset-top)}
+}
+
+/* Touch feedback */
+@media(hover:none){
+  .btn:active{transform:scale(.97)!important;opacity:.9}
+  .card:hover{box-shadow:0 2px 12px rgba(0,0,0,.03)!important;border-color:var(--border)!important}
+  .stat:hover{transform:none!important}
+  .dl:hover{transform:none!important}
+}
+
+/* Print styles */
+@media print{
+  .ai-panel,.ai-toggle,.btn,.tabs{display:none!important}
+  .main{max-width:100%!important;padding:0!important}
+  .card{box-shadow:none!important;border:1px solid #ddd!important;break-inside:avoid}
+  .tbl{font-size:10px}
+}
+</style></head><body>
+<h1>${input.name} 표준품셈(안)</h1>
+<table class="info"><tr><td>분야</td><td>${input.field}</td></tr><tr><td>업무</td><td>${input.workType}</td></tr><tr><td>단위</td><td>${input.unit}</td></tr><tr><td>기준규모</td><td>${input.baseUnit||"-"}</td></tr><tr><td>클러스터</td><td>[${cl.id}] ${cl.name} (${cl.count}건)</td></tr><tr><td>&alpha;</td><td>${cl.alphaDefault} (범위 ${cl.alphaRange})</td></tr><tr><td>기준인원수</td><td>${tp.toFixed(1)} 인·일</td></tr></table>
+<h2>1. 투입인원수 산출표</h2><table><tr><th>업무구성</th><th>비중</th>${grades.map(g=>"<th>"+g.grade+"</th>").join("")}<th>소계</th></tr>
+${personTable.map(r=>"<tr><td>"+r.task+"</td><td>"+(r.w*100).toFixed(0)+"%</td>"+r.grades.map(g=>"<td class='r'>"+g.days.toFixed(2)+"</td>").join("")+"<td class='r b'>"+r.sub.toFixed(2)+"</td></tr>").join("")}
+<tr class="hl"><td class="b">합계</td><td>100%</td>${grades.map((_,i)=>"<td class='r b'>"+personTable.reduce((s,t)=>s+(t.grades[i]?.days||0),0).toFixed(2)+"</td>").join("")}<td class="r b">${tp.toFixed(2)}</td></tr></table>
+<h2>2. 환산계수표</h2><table><tr><th>규모</th><th>환산계수</th><th>인원수(인·일)</th></tr>
+${scaleTable.map(r=>"<tr"+(r.r===1?" class='hl'":"")+"><td>"+r.l+"</td><td>"+r.factor.toFixed(3)+"</td><td>"+r.pd.toFixed(1)+"</td></tr>").join("")}</table>
+<h2>3. 보정계수표</h2>${corrections.map((c,i)=>"<h3>"+c.name+"</h3><table><tr><th>구분</th><th>계수</th><th>인원수</th></tr>"+c.values.map(v=>"<tr"+(v.f===1?" class='hl'":"")+"><td>"+v.l+"</td><td>"+v.f.toFixed(2)+"</td><td>"+(tp*v.f).toFixed(1)+"</td></tr>").join("")+"</table>").join("")}
+<h2>4. 대가산정표</h2><table><tr><th>등급</th><th>인원수</th><th>노임단가</th><th>인건비</th></tr>
+${ct.gd.map(g=>"<tr><td>"+g.grade+"</td><td>"+g.days.toFixed(2)+"</td><td class='r'>"+fmt(g.daily)+"</td><td class='r'>"+fmt(g.amt)+"</td></tr>").join("")}
+<tr class="hl"><td class="b">합계</td><td class="b">${tp.toFixed(2)}</td><td></td><td class="r b">${fmt(ct.dL)}</td></tr></table>
+<table><tr><th>항목</th><th>근거</th><th>금액(원)</th></tr>
+<tr><td>직접인건비</td><td></td><td class="r">${fmt(ct.dL)}</td></tr><tr><td>직접경비</td><td>×10%</td><td class="r">${fmt(ct.dE)}</td></tr><tr><td>제경비</td><td>×110%</td><td class="r">${fmt(ct.oh)}</td></tr><tr><td>기술료</td><td>×20%</td><td class="r">${fmt(ct.tf)}</td></tr><tr class="hl"><td class="b">소계</td><td></td><td class="r b">${fmt(ct.sub)}</td></tr><tr><td>부가가치세</td><td>×10%</td><td class="r">${fmt(ct.vat)}</td></tr><tr class="tot"><td>합계</td><td></td><td class="r">${fmt(ct.tot)}</td></tr></table>
+<p style="font-size:9pt;color:#94a3b8;text-align:center;margin-top:20px">${TOTAL_ITEMS}건 분석 기반 자동 생성 (${new Date().toLocaleString("ko-KR")})</p>
+</body></html>`;
+    const blob=new Blob(["\ufeff"+html],{type:"application/msword"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=input.name+"_품셈보고서.doc";a.click();
+    setDl(p=>({...p,w:true}));
+  },[input,pm]);
+
+  return(
+    <div className="fade-in" style={{maxWidth:700,margin:"0 auto"}}>
+      <div className="card" style={{textAlign:"center"}}>
+        <div style={{position:"relative",width:72,height:72,margin:"0 auto 16px"}}>
+          <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"linear-gradient(135deg,#059669,#10b981)",opacity:.1,animation:"pulse 2s infinite"}}/>
+          <div style={{position:"absolute",inset:6,borderRadius:"50%",background:"linear-gradient(135deg,#059669,#10b981)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:28,color:"#fff",boxShadow:"0 6px 20px rgba(5,150,105,.2)"}}>&check;</div>
+        </div>
+        <h2 style={{fontSize:22,fontWeight:800}}>품셈 생성 완료</h2>
+        <p style={{fontSize:13,color:"var(--muted)",marginTop:6,marginBottom:28}}>"{input.name}" — Excel 품셈표와 Word 보고서를 다운로드하세요.</p>
+
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginBottom:24}}>
+          <div className="dl" onClick={dlExcel} style={{borderColor:dl.x?"var(--green)":"var(--border)"}}>
+            <div style={{fontSize:38,marginBottom:8,filter:"drop-shadow(0 3px 8px rgba(5,150,105,.2))"}}>&#128202;</div>
+            <h3 style={{fontSize:16,fontWeight:700,color:"var(--green)"}}>Excel 품셈표</h3>
+            <p style={{fontSize:11,color:"var(--muted)",margin:"8px 0 14px",lineHeight:1.5}}>투입인원수 · 환산계수<br/>보정계수 · 대가산정</p>
+            <button className="btn btn-green" onClick={e=>{e.stopPropagation();dlExcel();}}>{dl.x?"&check; 완료":"다운로드 .xlsx"}</button>
+          </div>
+          <div className="dl" onClick={dlWord} style={{borderColor:dl.w?"var(--cyan)":"var(--border)"}}>
+            <div style={{fontSize:38,marginBottom:8,filter:"drop-shadow(0 3px 8px rgba(8,145,178,.2))"}}>&#128196;</div>
+            <h3 style={{fontSize:16,fontWeight:700,color:"var(--cyan)"}}>Word 보고서</h3>
+            <p style={{fontSize:11,color:"var(--muted)",margin:"8px 0 14px",lineHeight:1.5}}>품셈 개요 · 산출표<br/>환산/보정 · 대가산정</p>
+            <button className="btn btn-cyan" onClick={e=>{e.stopPropagation();dlWord();}}>{dl.w?"&check; 완료":"다운로드 .doc"}</button>
+          </div>
+        </div>
+
+        <div style={{display:"flex",gap:10}}>
+          <button className="btn btn-g" onClick={onBack}>&larr; 수정</button>
+          <button className="btn btn-p" onClick={onRestart} style={{flex:1,justifyContent:"center",padding:13,fontSize:14}}>+ 새 품셈 생성</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ======= MAIN =======
+function App(){
+  const [step,setStep]=useState(0);
+  const [input,setInput]=useState(null);
+  const [pm,setPm]=useState(null);
+  const [aiOpen,setAiOpen]=useState(false);
+  const [mode,setMode]=useState("quick"); // "quick" or "detail"
+  const [apiKey,setApiKey]=useState("");
+
+  const go1=(d)=>{setInput(d);setPm(generate(d));setStep(1);};
+  const restart=()=>{setStep(0);setInput(null);setPm(null);};
+
+  // AIPanel에서 API키를 공유받기 위한 콜백
+  const onApiKeyChange=(key)=>{setApiKey(key);};
+
+  return(
+    <div className="layout">
+      <div className={`main${aiOpen?" with-panel":""}`}>
+        {/* Header */}
+        <div style={{textAlign:"center",paddingTop:8,marginBottom:4}}>
+          <div style={{display:"inline-flex",alignItems:"center",gap:8,marginBottom:6}}>
+            <div style={{width:36,height:36,borderRadius:10,background:"linear-gradient(135deg,#6366f1,#06b6d4)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:17,color:"#fff",boxShadow:"0 3px 12px var(--accent-g)"}}>&#9881;</div>
+            <h1 style={{fontSize:24,fontWeight:800,background:"linear-gradient(135deg,#1e293b,#4f46e5)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",letterSpacing:"-.5px"}}>품셈 자동 생성 시스템</h1>
+          </div>
+          <p style={{fontSize:12,color:"var(--muted)"}}>15개 클러스터 · {TOTAL_ITEMS}건 분석 기반 &nbsp;|&nbsp; 수요 &rarr; 분류 &rarr; 품셈표 &amp; 보고서</p>
+        </div>
+
+        {/* 모드 전환 (Step0에서만) */}
+        {step===0&&(
+          <div style={{display:"flex",justifyContent:"center",marginBottom:6}}>
+            <div style={{display:"inline-flex",background:"var(--surface)",border:"1px solid var(--border)",borderRadius:10,padding:3,gap:2}}>
+              <button onClick={()=>setMode("quick")} style={{
+                padding:"7px 18px",fontSize:12,fontWeight:mode==="quick"?700:500,border:"none",borderRadius:8,cursor:"pointer",fontFamily:"inherit",
+                background:mode==="quick"?"var(--accent)":"transparent",color:mode==="quick"?"#fff":"var(--muted)",
+                transition:"all .2s",boxShadow:mode==="quick"?"0 2px 8px var(--accent-g)":"none"
+              }}>&#9889; 빠른 생성</button>
+              <button onClick={()=>setMode("detail")} style={{
+                padding:"7px 18px",fontSize:12,fontWeight:mode==="detail"?700:500,border:"none",borderRadius:8,cursor:"pointer",fontFamily:"inherit",
+                background:mode==="detail"?"var(--accent)":"transparent",color:mode==="detail"?"#fff":"var(--muted)",
+                transition:"all .2s",boxShadow:mode==="detail"?"0 2px 8px var(--accent-g)":"none"
+              }}>&#128221; 상세 입력</button>
+            </div>
+          </div>
+        )}
+
+        <StepBar current={step}/>
+
+        {step===0&&mode==="quick"&&<QuickMode onGenerate={go1} apiKey={apiKey}/>}
+        {step===0&&mode==="detail"&&<Step1 onNext={go1}/>}
+        {step===1&&<Step2 input={input} pm={pm} onNext={()=>setStep(2)} onBack={()=>{setStep(0);}}/>}
+        {step===2&&<Step3 input={input} pm={pm} onNext={()=>setStep(3)} onBack={()=>setStep(1)}/>}
+        {step===3&&<Step4 input={input} pm={pm} onBack={()=>setStep(2)} onRestart={restart}/>}
+
+        <div style={{textAlign:"center",marginTop:28,fontSize:10,color:"var(--muted)",opacity:.7}}>
+          품셈 자동 생성 시스템 v4.0 &nbsp;&middot;&nbsp; 2021~2025 표준품셈 {TOTAL_ITEMS}건 &middot; 524개 연구파일 &middot; 15개 클러스터
+        </div>
+      </div>
+
+      {/* AI Panel */}
+      <AIPanel open={aiOpen} onClose={()=>setAiOpen(false)} input={input} poomsem={pm} onApiKeyChange={onApiKeyChange}/>
+      {!aiOpen&&<button className="ai-toggle" onClick={()=>setAiOpen(true)} title="AI 어시스턴트"><span dangerouslySetInnerHTML={{__html:"&#129302;"}}/></button>}
+    </div>
+  );
+}
+
+ReactDOM.render(<App/>,document.getElementById("root"));
+</script>
+
+<script>
+// PWA: Register service worker for offline caching
+if('serviceWorker' in navigator){
+  // Create a minimal service worker blob for cache-first strategy
+  const swCode=`
+    const CACHE='poomsem-v3';
+    self.addEventListener('install',e=>{self.skipWaiting()});
+    self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))))});
+    self.addEventListener('fetch',e=>{
+      if(e.request.method!=='GET')return;
+      e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{
+        if(res.ok){const c=res.clone();caches.open(CACHE).then(ca=>ca.put(e.request,c))}
+        return res;
+      }).catch(()=>new Response('오프라인입니다',{status:503}))))
+    });
+  `;
+  const blob=new Blob([swCode],{type:'application/javascript'});
+  navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(()=>{});
+}
+
+// PWA: Web App Manifest (inline)
+const manifest={
+  name:"품셈 자동 생성 시스템",
+  short_name:"품셈생성",
+  description:"표준품셈 자동 생성 시스템 - 94건 데이터 기반",
+  start_url:".",
+  display:"standalone",
+  background_color:"#f3f5f9",
+  theme_color:"#6366f1",
+  icons:[{
+    src:"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect rx='102' width='512' height='512' fill='%236366f1'/><text x='256' y='350' font-size='260' text-anchor='middle' fill='white'>⚙</text></svg>",
+    sizes:"512x512",type:"image/svg+xml"
+  }]
+};
+const mBlob=new Blob([JSON.stringify(manifest)],{type:'application/json'});
+const mLink=document.createElement('link');
+mLink.rel='manifest';
+mLink.href=URL.createObjectURL(mBlob);
+document.head.appendChild(mLink);
+</script>
+</body>
+</html>
